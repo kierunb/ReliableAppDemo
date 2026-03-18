@@ -94,6 +94,7 @@
 - [ ] T019 [P] [US3] Add caching to `GetCountForAllTicketsAsync` using `HybridCache.GetOrCreateAsync` with key `ticket:count:{userId}`, tag `["ticket"]`, and 10-min TTL in `src/Relecloud.Web.CallCenter.Api/Services/SqlDatabaseConcertRepository/SqlDatabaseConcertRepository.cs`
 - [ ] T020 [P] [US3] Add caching to `GetUserByIdAsync` using `HybridCache.GetOrCreateAsync` with key `user:id:{id}`, tag `["user"]`, and 10-min TTL in `src/Relecloud.Web.CallCenter.Api/Services/SqlDatabaseConcertRepository/SqlDatabaseConcertRepository.cs`
 - [ ] T021 [US3] Add `HybridCache.RemoveByTagAsync("user")` to `CreateOrUpdateUserAsync` in `src/Relecloud.Web.CallCenter.Api/Services/SqlDatabaseConcertRepository/SqlDatabaseConcertRepository.cs`
+- [ ] T021b [US3] Add `HybridCache` dependency to `TicketManagementService` constructor and call `HybridCache.RemoveByTagAsync("ticket")` after `SaveChangesAsync()` in `ReserveTicketsAsync` in `src/Relecloud.Web.CallCenter.Api/Services/TicketManagementService/TicketManagementService.cs`
 - [ ] T022 [US3] Add `ILogger` cache-hit/miss debug logging to `GetTicketByIdAsync`, `GetAllTicketsAsync`, `GetCountForAllTicketsAsync`, and `GetUserByIdAsync` in `src/Relecloud.Web.CallCenter.Api/Services/SqlDatabaseConcertRepository/SqlDatabaseConcertRepository.cs`
 
 ### Tests for User Story 3

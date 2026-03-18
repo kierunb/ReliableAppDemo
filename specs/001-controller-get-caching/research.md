@@ -132,3 +132,23 @@
 |-------------|-------------|
 | Rely solely on HybridCache internal logging | Doesn't include domain context (which entity, which operation). Harder to correlate with business events. |
 | Custom Application Insights TelemetryClient events | Over-engineered for this feature. The existing telemetry pipeline captures dependency calls; adding explicit `TrackEvent` for every cache check is excessive. |
+
+**Implementation pattern** for detecting hit vs. miss with `HybridCache.GetOrCreateAsync`:
+
+```csharp
+bool isCacheMiss = false;
+var result = await cache.GetOrCreateAsync(
+    cacheKey,
+    async cancel =>
+    {
+        isCacheMiss = true;
+        return await database.Concerts.FirstOrDefaultAsync(c => c.Id == id, cancel);
+    },
+    options,
+    tags,
+    cancellationToken);
+
+logger.LogDebug("Cache {Status} for key {CacheKey}", isCacheMiss ? "Miss" : "Hit", cacheKey);
+```
+
+The factory is only invoked on a cache miss (L1 miss + L2 miss). If the factory is not invoked, the data was served from L1 or L2. This boolean-flag pattern satisfies FR-011 and SC-004.

@@ -38,7 +38,7 @@ Tags group cache entries for bulk invalidation when write operations occur.
 | Tag | Cached endpoints affected | Invalidated by |
 |-----|--------------------------|----------------|
 | `concert` | `GetUpcomingConcerts`, `GetConcertById`, `GetConcertsByIds` | `CreateConcertAsync`, `UpdateConcertAsync`, `DeleteConcertAsync` |
-| `ticket` | `GetTicketById`, `GetAllTickets`, `GetCountForAllTickets` | Ticket purchase (via `CreateOrUpdateTicketNumbersAsync` path) |
+| `ticket` | `GetTicketById`, `GetAllTickets`, `GetCountForAllTickets` | Ticket purchase (via `TicketManagementService.ReserveTicketsAsync`) |
 | `user` | `GetUserById` | `CreateOrUpdateUserAsync` |
 | `search-suggestion` | `SuggestConcerts` | Concert create/update/delete (suggestions depend on search index which updates on concert changes) |
 
@@ -50,8 +50,7 @@ Tags group cache entries for bulk invalidation when write operations occur.
 | `UpdateConcertAsync` | `concert`, `search-suggestion` |
 | `DeleteConcertAsync` | `concert`, `search-suggestion` |
 | `CreateOrUpdateUserAsync` | `user` |
-| `CreateOrUpdateTicketNumbersAsync` | `ticket` |
-| Ticket purchase (via `TicketController.PurchaseTicketsAsync`) | `ticket` |
+| `TicketManagementService.ReserveTicketsAsync` | `ticket` |
 
 ## Existing Entities (unchanged)
 

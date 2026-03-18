@@ -26,7 +26,7 @@ The `IConcertRepository` interface is unchanged. Caching is an implementation de
 | `UpdateConcertAsync(Concert)` | `"concert"`, `"search-suggestion"` |
 | `DeleteConcertAsync(int)` | `"concert"`, `"search-suggestion"` |
 | `CreateOrUpdateUserAsync(User)` | `"user"` |
-| `CreateOrUpdateTicketNumbersAsync(int, int)` | `"ticket"` |
+| `TicketManagementService.ReserveTicketsAsync(int, string, int, int)` | `"ticket"` |
 
 ## Contract: SearchController suggestion caching
 

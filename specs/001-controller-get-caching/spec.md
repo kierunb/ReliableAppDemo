@@ -99,7 +99,7 @@ An agent views a customer's tickets or user profile. These endpoints use the in-
 
 ## Assumptions
 
-- The existing `IDistributedCache` (Redis / in-memory fallback) in the repository layer for `UpcomingConcerts` will be complemented — not replaced — by additional in-memory caching at the controller/service level for the endpoints listed above.
+- The existing `IDistributedCache` registration (Redis / in-memory fallback) is retained as the L2 backend for `HybridCache`. The hand-rolled get/serialize/set logic currently in `SqlDatabaseConcertRepository` is replaced by `HybridCache.GetOrCreateAsync` calls. Caching is implemented at the repository layer for all endpoints except `SuggestConcerts`, which is cached at the `SearchController` level because `IConcertSearchService` has multiple implementations.
 - In local development (no Redis configured), the in-memory cache serves as the only caching layer, which is acceptable because the fallback `DistributedMemoryCache` already operates in-memory.
 - Cache TTL values listed in FR-006 are reasonable defaults; they can be tuned via configuration without code changes.
 - The `SearchConcerts` POST endpoint on `SearchController` is excluded from caching because POST-based search with complex request bodies has a low cache-hit rate and high key-space cardinality.
