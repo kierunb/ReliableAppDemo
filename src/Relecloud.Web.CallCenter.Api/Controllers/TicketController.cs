@@ -1,5 +1,7 @@
 ﻿using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Caching.Hybrid;
+using Relecloud.Web.Api.Infrastructure;
 using Relecloud.Web.Api.Services;
 using Relecloud.Web.Api.Services.PaymentGatewayService;
 using Relecloud.Web.Api.Services.TicketManagementService;
@@ -17,14 +19,16 @@ namespace Relecloud.Web.Api.Controllers
         public const int DefaultNumberOfTickets = 5;
 
         private readonly ILogger<TicketController> logger;
+        private readonly HybridCache hybridCache;
 
         private readonly IConcertRepository concertRepository;
         private readonly IPaymentGatewayService paymentGatewayService;
         private readonly ITicketManagementService ticketService;
 
-        public TicketController(ILogger<TicketController> logger, IConcertRepository concertRepository, ITicketManagementService ticketService, IPaymentGatewayService paymentGatewayService)
+        public TicketController(ILogger<TicketController> logger, HybridCache hybridCache, IConcertRepository concertRepository, ITicketManagementService ticketService, IPaymentGatewayService paymentGatewayService)
         {
             this.logger = logger;
+            this.hybridCache = hybridCache;
             this.concertRepository = concertRepository;
             this.ticketService = ticketService;
             this.paymentGatewayService = paymentGatewayService;
@@ -38,7 +42,16 @@ namespace Relecloud.Web.Api.Controllers
         {
             try
             {
-                var ticket = await this.concertRepository.GetTicketByIdAsync(id);
+                var ticket = await this.hybridCache.GetOrCreateAsync(
+                    CacheKeys.BuildTicketByIdCacheKey(id),
+                    async cancellationToken => await this.concertRepository.GetTicketByIdAsync(id),
+                    options: new HybridCacheEntryOptions
+                    {
+                        Expiration = TimeSpan.FromMinutes(5),
+                        LocalCacheExpiration = TimeSpan.FromMinutes(2)
+                    },
+                    tags: [CacheTags.Tickets],
+                    cancellationToken: this.HttpContext.RequestAborted);
 
                 if (ticket == null)
                 {
@@ -62,7 +75,16 @@ namespace Relecloud.Web.Api.Controllers
         {
             try
             {
-                var tickets = await this.concertRepository.GetAllTicketsAsync(userId, skip, take);
+                var tickets = await this.hybridCache.GetOrCreateAsync(
+                    CacheKeys.BuildTicketsForUserCacheKey(userId, skip, take),
+                    async cancellationToken => await this.concertRepository.GetAllTicketsAsync(userId, skip, take),
+                    options: new HybridCacheEntryOptions
+                    {
+                        Expiration = TimeSpan.FromMinutes(5),
+                        LocalCacheExpiration = TimeSpan.FromMinutes(2)
+                    },
+                    tags: [CacheTags.Tickets],
+                    cancellationToken: this.HttpContext.RequestAborted);
 
                 return Ok(tickets);
             }
@@ -169,6 +191,7 @@ namespace Relecloud.Web.Api.Controllers
                 };
 
                 await paymentGatewayService.CapturePaymentAsync(captureRequest);
+                await this.hybridCache.RemoveByTagAsync(CacheTags.Tickets, this.HttpContext.RequestAborted);
 
                 return Accepted(new PurchaseTicketsResult
                 {

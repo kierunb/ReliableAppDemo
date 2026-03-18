@@ -1,5 +1,6 @@
 ﻿using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Caching.Hybrid;
 using Relecloud.Web.Api.Infrastructure;
 using Relecloud.Web.Api.Services;
 using Relecloud.Web.Api.Services.TicketManagementService;
@@ -18,12 +19,14 @@ namespace Relecloud.Web.Api.Controllers
         public const int DefaultNumberOfConcerts = 10;
 
         private readonly ILogger<ConcertController> logger;
+        private readonly HybridCache hybridCache;
         private readonly ITicketManagementService ticketService;
         private readonly IConcertRepository concertRepository;
 
-        public ConcertController(ILogger<ConcertController> logger, ITicketManagementService ticketService, IConcertRepository concertRepository)
+        public ConcertController(ILogger<ConcertController> logger, HybridCache hybridCache, ITicketManagementService ticketService, IConcertRepository concertRepository)
         {
             this.logger = logger;
+            this.hybridCache = hybridCache;
             this.ticketService = ticketService;
             this.concertRepository = concertRepository;
         }
@@ -35,18 +38,29 @@ namespace Relecloud.Web.Api.Controllers
         {
             try
             {
-                var concert = await this.concertRepository.GetConcertByIdAsync(id);
+                var concert = await this.hybridCache.GetOrCreateAsync(
+                    CacheKeys.BuildConcertByIdCacheKey(id),
+                    async cancellationToken => await this.concertRepository.GetConcertByIdAsync(id),
+                    options: new HybridCacheEntryOptions
+                    {
+                        Expiration = TimeSpan.FromMinutes(10),
+                        LocalCacheExpiration = TimeSpan.FromMinutes(3)
+                    },
+                    tags: [CacheTags.Concerts],
+                    cancellationToken: this.HttpContext.RequestAborted);
+
                 if (concert == null)
                 {
                     return NotFound();
                 }
+
                 concert.NumberOfTicketsForSale = await CountAvailableTicketsAsync(concert.Id);
 
                 return Ok(concert);
             }
             catch (Exception ex)
             {
-                this.logger.LogError(ex, "Unhandled exception from ConcertController.CreateAsync");
+                this.logger.LogError(ex, "Unhandled exception from ConcertController.GetAsync");
                 return Problem("Unable to Get the concert");
             }
         }
@@ -78,6 +92,7 @@ namespace Relecloud.Web.Api.Controllers
                 }
 
                 var newConcertResult = await this.concertRepository.CreateConcertAsync(model);
+                await this.hybridCache.RemoveByTagAsync(CacheTags.Concerts, this.HttpContext.RequestAborted);
 
                 return CreatedAtRoute("GetConcertById", new { id = newConcertResult.NewId }, model);
             }
@@ -130,6 +145,7 @@ namespace Relecloud.Web.Api.Controllers
                 }
 
                 await this.concertRepository.UpdateConcertAsync(model);
+                await this.hybridCache.RemoveByTagAsync(CacheTags.Concerts, this.HttpContext.RequestAborted);
 
                 return Accepted(model);
             }
@@ -174,6 +190,8 @@ namespace Relecloud.Web.Api.Controllers
                 }
 
                 await this.concertRepository.DeleteConcertAsync(id);
+                await this.hybridCache.RemoveByTagAsync(CacheTags.Concerts, this.HttpContext.RequestAborted);
+
                 return Ok();
             }
             catch (Exception ex)
@@ -187,7 +205,11 @@ namespace Relecloud.Web.Api.Controllers
         [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(ICollection<Concert>))]
         public async IAsyncEnumerable<Concert> GetUpcomingConcertsAsync(int numberOfConcerts = DefaultNumberOfConcerts)
         {
-            var concerts = await this.concertRepository.GetUpcomingConcertsAsync(numberOfConcerts);
+            var concerts = await this.hybridCache.GetOrCreateAsync(
+                CacheKeys.BuildUpcomingConcertsCacheKey(numberOfConcerts),
+                async cancellationToken => await this.concertRepository.GetUpcomingConcertsAsync(numberOfConcerts),
+                tags: [CacheTags.Concerts],
+                cancellationToken: this.HttpContext.RequestAborted);
 
             foreach (var concert in concerts)
             {
@@ -209,7 +231,11 @@ namespace Relecloud.Web.Api.Controllers
                 ids = new List<int>();
             }
 
-            var concerts = await this.concertRepository.GetConcertsByIdAsync(ids!);
+            var concerts = await this.hybridCache.GetOrCreateAsync(
+                CacheKeys.BuildConcertsByIdsCacheKey(ids!),
+                async cancellationToken => await this.concertRepository.GetConcertsByIdAsync(ids!),
+                tags: [CacheTags.Concerts],
+                cancellationToken: this.HttpContext.RequestAborted);
 
             foreach (var concert in concerts)
             {

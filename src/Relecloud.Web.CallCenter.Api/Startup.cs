@@ -4,6 +4,7 @@
 using Azure.Core;
 using Azure.Storage.Blobs;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Hybrid;
 using Microsoft.Identity.Web;
 using Microsoft.IdentityModel.Logging;
 using Relecloud.Web.Api.Infrastructure;
@@ -51,6 +52,7 @@ namespace Relecloud.Web.Api
             AddAzureSearchService(services);
             AddConcertContextServices(services);
             AddDistributedSession(services, _credential);
+            AddHybridCacheService(services);
             AddPaymentGatewayService(services);
             AddTicketManagementService(services);
             AddTicketImageService(services);
@@ -140,6 +142,18 @@ namespace Relecloud.Web.Api
             {
                 services.AddDistributedMemoryCache();
             }
+        }
+
+        private static void AddHybridCacheService(IServiceCollection services)
+        {
+            services.AddHybridCache(options =>
+            {
+                options.DefaultEntryOptions = new HybridCacheEntryOptions
+                {
+                    Expiration = TimeSpan.FromMinutes(30),
+                    LocalCacheExpiration = TimeSpan.FromMinutes(5)
+                };
+            });
         }
 
 

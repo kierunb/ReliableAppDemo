@@ -1,4 +1,6 @@
 ﻿using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Caching.Hybrid;
+using Relecloud.Web.Api.Infrastructure;
 using Relecloud.Web.Api.Services;
 using Relecloud.Web.Models.ConcertContext;
 using System.Net.Mime;
@@ -10,11 +12,13 @@ namespace Relecloud.Web.Api.Controllers
     public class UserController : ControllerBase
     {
         private readonly ILogger<UserController> logger;
+        private readonly HybridCache hybridCache;
         private readonly IConcertRepository concertRepository;
 
-        public UserController(ILogger<UserController> logger, IConcertRepository concertRepository)
+        public UserController(ILogger<UserController> logger, HybridCache hybridCache, IConcertRepository concertRepository)
         {
             this.logger = logger;
+            this.hybridCache = hybridCache;
             this.concertRepository = concertRepository;
         }
 
@@ -27,7 +31,16 @@ namespace Relecloud.Web.Api.Controllers
         {
             try
             {
-                var user = await this.concertRepository.GetUserByIdAsync(id);
+                var user = await this.hybridCache.GetOrCreateAsync(
+                    CacheKeys.BuildUserByIdCacheKey(id),
+                    async cancellationToken => await this.concertRepository.GetUserByIdAsync(id),
+                    options: new HybridCacheEntryOptions
+                    {
+                        Expiration = TimeSpan.FromMinutes(15),
+                        LocalCacheExpiration = TimeSpan.FromMinutes(5)
+                    },
+                    tags: [CacheTags.Users],
+                    cancellationToken: this.HttpContext.RequestAborted);
 
                 if (user == null)
                 {
@@ -58,6 +71,7 @@ namespace Relecloud.Web.Api.Controllers
                 }
 
                 await this.concertRepository.CreateOrUpdateUserAsync(model);
+                await this.hybridCache.RemoveByTagAsync(CacheTags.Users, this.HttpContext.RequestAborted);
 
                 return Accepted();
             }

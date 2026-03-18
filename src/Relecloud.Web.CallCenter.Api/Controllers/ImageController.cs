@@ -1,7 +1,7 @@
 ﻿using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.IdentityModel.Tokens;
-
+using Microsoft.Extensions.Caching.Hybrid;
+using Relecloud.Web.Api.Infrastructure;
 using Relecloud.Web.Api.Services.TicketManagementService;
 
 namespace Relecloud.Web.Controllers
@@ -10,12 +10,14 @@ namespace Relecloud.Web.Controllers
     [ApiController]
     public class ImageController : ControllerBase
     {
-        private ITicketImageService ticketImageService;
-        private ILogger<ImageController> logger;
+        private readonly ITicketImageService ticketImageService;
+        private readonly HybridCache hybridCache;
+        private readonly ILogger<ImageController> logger;
 
-        public ImageController(ITicketImageService ticketImageService, ILogger<ImageController> logger)
+        public ImageController(ITicketImageService ticketImageService, HybridCache hybridCache, ILogger<ImageController> logger)
         {
             this.ticketImageService = ticketImageService;
+            this.hybridCache = hybridCache;
             this.logger = logger;
         }
 
@@ -32,12 +34,29 @@ namespace Relecloud.Web.Controllers
                     return BadRequest();
                 }
 
-                var imageStream = await this.ticketImageService.GetTicketImagesAsync(imageName);
-                return File(imageStream, "application/octet-stream");
+                var imageBytes = await this.hybridCache.GetOrCreateAsync(
+                    CacheKeys.BuildTicketImageCacheKey(imageName),
+                    async cancellationToken =>
+                    {
+                        await using var imageStream = await this.ticketImageService.GetTicketImagesAsync(imageName);
+                        await using var memoryStream = new MemoryStream();
+                        await imageStream.CopyToAsync(memoryStream, cancellationToken);
+
+                        return memoryStream.ToArray();
+                    },
+                    options: new HybridCacheEntryOptions
+                    {
+                        Expiration = TimeSpan.FromHours(1),
+                        LocalCacheExpiration = TimeSpan.FromMinutes(15)
+                    },
+                    tags: [CacheTags.Images],
+                    cancellationToken: this.HttpContext.RequestAborted);
+
+                return File(imageBytes, "application/octet-stream");
             }
             catch (Exception ex)
             {
-                logger.LogError(ex, $"Unable to retrive image {imageName}");
+                logger.LogError(ex, $"Unable to retrieve image {imageName}");
                 return Problem("Unable to get the image");
             }
         }
