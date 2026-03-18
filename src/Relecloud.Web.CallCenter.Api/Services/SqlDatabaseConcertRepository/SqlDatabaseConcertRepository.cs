@@ -1,20 +1,15 @@
 ﻿using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Caching.Distributed;
-using Relecloud.Web.Api.Infrastructure;
 using Relecloud.Web.Models.ConcertContext;
-using System.Text.Json;
 
 namespace Relecloud.Web.Api.Services.SqlDatabaseConcertRepository
 {
     public class SqlDatabaseConcertRepository : IConcertRepository, IDisposable
     {
         private readonly ConcertDataContext database;
-        private readonly IDistributedCache cache;
 
-        public SqlDatabaseConcertRepository(ConcertDataContext database, IDistributedCache cache)
+        public SqlDatabaseConcertRepository(ConcertDataContext database)
         {
             this.database = database;
-            this.cache = cache;
         }
 
         public void Initialize()
@@ -26,7 +21,6 @@ namespace Relecloud.Web.Api.Services.SqlDatabaseConcertRepository
         {
             database.Add(newConcert);
             await this.database.SaveChangesAsync();
-            this.cache.Remove(CacheKeys.UpcomingConcerts);
             return CreateResult.SuccessResult(newConcert.Id);
         }
 
@@ -34,7 +28,6 @@ namespace Relecloud.Web.Api.Services.SqlDatabaseConcertRepository
         {
             database.Update(existingConcert);
             await database.SaveChangesAsync();
-            this.cache.Remove(CacheKeys.UpcomingConcerts);
             return UpdateResult.SuccessResult();
         }
 
@@ -45,7 +38,6 @@ namespace Relecloud.Web.Api.Services.SqlDatabaseConcertRepository
             {
                 database.Remove(existingConcert);
                 await database.SaveChangesAsync();
-                this.cache.Remove(CacheKeys.UpcomingConcerts);
             }
 
             return DeleteResult.SuccessResult();
@@ -63,29 +55,11 @@ namespace Relecloud.Web.Api.Services.SqlDatabaseConcertRepository
 
         public async Task<ICollection<Concert>> GetUpcomingConcertsAsync(int count)
         {
-            IList<Concert>? concerts;
-            var concertsJson = await this.cache.GetStringAsync(CacheKeys.UpcomingConcerts);
-            if (concertsJson != null)
-            {
-                // We have cached data, deserialize the JSON data.
-                concerts = JsonSerializer.Deserialize<IList<Concert>>(concertsJson);
-            }
-            else
-            {
-                // There's nothing in the cache, retrieve data from the repository and cache it for one hour.
-                concerts = await this.database.Concerts.AsNoTracking()
-                    .Where(c => c.StartTime > DateTimeOffset.UtcNow && c.IsVisible)
-                    .OrderBy(c => c.StartTime)
-                    .Take(count)
-                    .ToListAsync();
-                concertsJson = JsonSerializer.Serialize(concerts);
-                var cacheOptions = new DistributedCacheEntryOptions
-                {
-                    AbsoluteExpirationRelativeToNow = TimeSpan.FromHours(1)
-                };
-                await this.cache.SetStringAsync(CacheKeys.UpcomingConcerts, concertsJson, cacheOptions);
-            }
-            return concerts ?? new List<Concert>();
+            return await this.database.Concerts.AsNoTracking()
+                .Where(c => c.StartTime > DateTimeOffset.UtcNow && c.IsVisible)
+                .OrderBy(c => c.StartTime)
+                .Take(count)
+                .ToListAsync();
         }
 
         public async Task<UpdateResult> CreateOrUpdateUserAsync(User user)

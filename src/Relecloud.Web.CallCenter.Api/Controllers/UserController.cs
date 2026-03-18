@@ -1,4 +1,5 @@
 ﻿using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Caching.Hybrid;
 using Relecloud.Web.Api.Services;
 using Relecloud.Web.Models.ConcertContext;
 using System.Net.Mime;
@@ -11,11 +12,13 @@ namespace Relecloud.Web.Api.Controllers
     {
         private readonly ILogger<UserController> logger;
         private readonly IConcertRepository concertRepository;
+        private readonly HybridCache hybridCache;
 
-        public UserController(ILogger<UserController> logger, IConcertRepository concertRepository)
+        public UserController(ILogger<UserController> logger, IConcertRepository concertRepository, HybridCache hybridCache)
         {
             this.logger = logger;
             this.concertRepository = concertRepository;
+            this.hybridCache = hybridCache;
         }
 
         [HttpGet("{id}", Name = "GetUserById")]
@@ -27,9 +30,14 @@ namespace Relecloud.Web.Api.Controllers
         {
             try
             {
-                var user = await this.concertRepository.GetUserByIdAsync(id);
+                var user = await this.hybridCache.GetOrCreateAsync(
+                    $"user-by-id-{id}",
+                    async cancel => await this.concertRepository.GetUserByIdAsync(id),
+                    new HybridCacheEntryOptions { Expiration = TimeSpan.FromMinutes(10) },
+                    tags: ["user"]
+                );
 
-                if (user == null)
+                if (user is null)
                 {
                     return NotFound();
                 }
@@ -58,6 +66,8 @@ namespace Relecloud.Web.Api.Controllers
                 }
 
                 await this.concertRepository.CreateOrUpdateUserAsync(model);
+
+                await this.hybridCache.RemoveByTagAsync("user");
 
                 return Accepted();
             }

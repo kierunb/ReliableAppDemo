@@ -1,4 +1,5 @@
 ﻿using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Caching.Hybrid;
 using Relecloud.Web.Models.ConcertContext;
 using Relecloud.Web.Models.Search;
 using Relecloud.Web.Models.Services;
@@ -12,11 +13,13 @@ namespace Relecloud.Web.Api.Controllers
     {
         private ILogger<SearchController> logger;
         private readonly IConcertSearchService concertSearchService;
+        private readonly HybridCache hybridCache;
 
-        public SearchController(ILogger<SearchController> logger, IConcertSearchService concertSearchService)
+        public SearchController(ILogger<SearchController> logger, IConcertSearchService concertSearchService, HybridCache hybridCache)
         {
             this.logger = logger;
             this.concertSearchService = concertSearchService;
+            this.hybridCache = hybridCache;
         }
 
         [HttpPost("Concerts", Name = "SearchConcerts")]
@@ -43,7 +46,13 @@ namespace Relecloud.Web.Api.Controllers
         {
             try
             {
-                var suggestions = await this.concertSearchService.SuggestAsync(query);
+                var suggestions = await this.hybridCache.GetOrCreateAsync(
+                    $"search-suggestions-{query}",
+                    async cancel => (ICollection<string>)await this.concertSearchService.SuggestAsync(query),
+                    new HybridCacheEntryOptions { Expiration = TimeSpan.FromMinutes(5) },
+                    tags: ["search"]
+                );
+
                 return Ok(suggestions);
             }
             catch (Exception ex)

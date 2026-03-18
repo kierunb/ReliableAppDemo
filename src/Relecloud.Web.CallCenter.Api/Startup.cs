@@ -51,6 +51,7 @@ namespace Relecloud.Web.Api
             AddAzureSearchService(services);
             AddConcertContextServices(services);
             AddDistributedSession(services, _credential);
+            services.AddHybridCache();
             AddPaymentGatewayService(services);
             AddTicketManagementService(services);
             AddTicketImageService(services);
