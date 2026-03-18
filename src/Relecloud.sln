@@ -14,6 +14,8 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Solution Items", "Solution 
 		global.json = global.json
 	EndProjectSection
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Relecloud.Tests", "Relecloud.Tests\Relecloud.Tests.csproj", "{E1687EB1-8CCC-4506-B2D2-498739575D45}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -32,6 +34,10 @@ Global
 		{0B28CA97-C813-41B7-A415-EFDCA4FB372E}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{0B28CA97-C813-41B7-A415-EFDCA4FB372E}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{0B28CA97-C813-41B7-A415-EFDCA4FB372E}.Release|Any CPU.Build.0 = Release|Any CPU
+		{E1687EB1-8CCC-4506-B2D2-498739575D45}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{E1687EB1-8CCC-4506-B2D2-498739575D45}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{E1687EB1-8CCC-4506-B2D2-498739575D45}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{E1687EB1-8CCC-4506-B2D2-498739575D45}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

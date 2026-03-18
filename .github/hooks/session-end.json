@@ -1,0 +1,11 @@
+{
+	"version": 1,
+	"hooks": {
+		"sessionEnd": [
+			{
+				"type": "command",
+				"powershell": "echo 'Session ended at: ' + (Get-Date) | Out-File -FilePath session_end_log.txt -Append"
+			}
+		]
+	}
+}
