@@ -19,9 +19,9 @@
 
 **Purpose**: Install HybridCache package and register it in DI
 
-- [ ] T001 Add `Microsoft.Extensions.Caching.Hybrid` NuGet package to `src/Relecloud.Web.CallCenter.Api/Relecloud.Web.CallCenter.Api.csproj`
-- [ ] T002 Register `HybridCache` with `AddHybridCache()` and configure `HybridCacheOptions` (MaximumPayloadBytes=1MB, DefaultEntryOptions with 10-min expiration) in `src/Relecloud.Web.CallCenter.Api/Startup.cs`
-- [ ] T003 [P] Extend `CacheKeys` with tag constants (`ConcertTag`, `TicketTag`, `UserTag`, `SearchSuggestionTag`) and TTL constants in `src/Relecloud.Web.CallCenter.Api/Infrastructure/CacheKeys.cs`
+- [X] T001 Add `Microsoft.Extensions.Caching.Hybrid` NuGet package to `src/Relecloud.Web.CallCenter.Api/Relecloud.Web.CallCenter.Api.csproj`
+- [X] T002 Register `HybridCache` with `AddHybridCache()` and configure `HybridCacheOptions` (MaximumPayloadBytes=1MB, DefaultEntryOptions with 10-min expiration) in `src/Relecloud.Web.CallCenter.Api/Startup.cs`
+- [X] T003 [P] Extend `CacheKeys` with tag constants (`ConcertTag`, `TicketTag`, `UserTag`, `SearchSuggestionTag`) and TTL constants in `src/Relecloud.Web.CallCenter.Api/Infrastructure/CacheKeys.cs`
 
 ---
 
@@ -31,8 +31,8 @@
 
 **⚠️ CRITICAL**: No user story work can begin until this phase is complete
 
-- [ ] T004 Replace `IDistributedCache` with `HybridCache` in `SqlDatabaseConcertRepository` constructor and field in `src/Relecloud.Web.CallCenter.Api/Services/SqlDatabaseConcertRepository/SqlDatabaseConcertRepository.cs`
-- [ ] T005 Add `Microsoft.Extensions.Caching.Hybrid` NuGet package to `src/Relecloud.Tests/Relecloud.Tests.csproj` for test project access to HybridCache
+- [X] T004 Replace `IDistributedCache` with `HybridCache` in `SqlDatabaseConcertRepository` constructor and field in `src/Relecloud.Web.CallCenter.Api/Services/SqlDatabaseConcertRepository/SqlDatabaseConcertRepository.cs`
+- [X] T005 Add `Microsoft.Extensions.Caching.Hybrid` NuGet package to `src/Relecloud.Tests/Relecloud.Tests.csproj` for test project access to HybridCache
 
 **Checkpoint**: Foundation ready — HybridCache injected, user story implementation can now begin
 
@@ -46,16 +46,16 @@
 
 ### Implementation for User Story 1
 
-- [ ] T006 [US1] Refactor `GetUpcomingConcertsAsync` to use `HybridCache.GetOrCreateAsync` with key `concert:upcoming:{count}`, tag `["concert"]`, and 1-hour TTL in `src/Relecloud.Web.CallCenter.Api/Services/SqlDatabaseConcertRepository/SqlDatabaseConcertRepository.cs`
-- [ ] T007 [US1] Add caching to `GetConcertByIdAsync` using `HybridCache.GetOrCreateAsync` with key `concert:id:{id}`, tag `["concert"]`, and 10-min TTL in `src/Relecloud.Web.CallCenter.Api/Services/SqlDatabaseConcertRepository/SqlDatabaseConcertRepository.cs`
-- [ ] T008 [US1] Add caching to `GetConcertsByIdAsync` using `HybridCache.GetOrCreateAsync` with key `concert:ids:{sorted-ids}`, tag `["concert"]`, and 10-min TTL in `src/Relecloud.Web.CallCenter.Api/Services/SqlDatabaseConcertRepository/SqlDatabaseConcertRepository.cs`
-- [ ] T009 [US1] Replace `cache.Remove(CacheKeys.UpcomingConcerts)` with `HybridCache.RemoveByTagAsync("concert", "search-suggestion")` in `CreateConcertAsync`, `UpdateConcertAsync`, and `DeleteConcertAsync` in `src/Relecloud.Web.CallCenter.Api/Services/SqlDatabaseConcertRepository/SqlDatabaseConcertRepository.cs`
-- [ ] T010 [US1] Add `ILogger` cache-hit/miss debug logging to `GetUpcomingConcertsAsync`, `GetConcertByIdAsync`, and `GetConcertsByIdAsync` in `src/Relecloud.Web.CallCenter.Api/Services/SqlDatabaseConcertRepository/SqlDatabaseConcertRepository.cs`
+- [X] T006 [US1] Refactor `GetUpcomingConcertsAsync` to use `HybridCache.GetOrCreateAsync` with key `concert:upcoming:{count}`, tag `["concert"]`, and 1-hour TTL in `src/Relecloud.Web.CallCenter.Api/Services/SqlDatabaseConcertRepository/SqlDatabaseConcertRepository.cs`
+- [X] T007 [US1] Add caching to `GetConcertByIdAsync` using `HybridCache.GetOrCreateAsync` with key `concert:id:{id}`, tag `["concert"]`, and 10-min TTL in `src/Relecloud.Web.CallCenter.Api/Services/SqlDatabaseConcertRepository/SqlDatabaseConcertRepository.cs`
+- [X] T008 [US1] Add caching to `GetConcertsByIdAsync` using `HybridCache.GetOrCreateAsync` with key `concert:ids:{sorted-ids}`, tag `["concert"]`, and 10-min TTL in `src/Relecloud.Web.CallCenter.Api/Services/SqlDatabaseConcertRepository/SqlDatabaseConcertRepository.cs`
+- [X] T009 [US1] Replace `cache.Remove(CacheKeys.UpcomingConcerts)` with `HybridCache.RemoveByTagAsync("concert", "search-suggestion")` in `CreateConcertAsync`, `UpdateConcertAsync`, and `DeleteConcertAsync` in `src/Relecloud.Web.CallCenter.Api/Services/SqlDatabaseConcertRepository/SqlDatabaseConcertRepository.cs`
+- [X] T010 [US1] Add `ILogger` cache-hit/miss debug logging to `GetUpcomingConcertsAsync`, `GetConcertByIdAsync`, and `GetConcertsByIdAsync` in `src/Relecloud.Web.CallCenter.Api/Services/SqlDatabaseConcertRepository/SqlDatabaseConcertRepository.cs`
 
 ### Tests for User Story 1
 
-- [ ] T011 [P] [US1] Create test class `HybridCacheConcertRepositoryTests` with `GetUpcomingConcertsAsync_CacheEmpty_QueriesDatabaseAndCachesResult` and `GetUpcomingConcertsAsync_CachePopulated_ReturnsCachedData` in `src/Relecloud.Tests/HybridCacheConcertRepositoryTests.cs`
-- [ ] T012 [P] [US1] Add test `CreateConcertAsync_Succeeds_InvalidatesConcertTag` verifying cache invalidation after concert creation in `src/Relecloud.Tests/HybridCacheConcertRepositoryTests.cs`
+- [X] T011 [P] [US1] Create test class `HybridCacheConcertRepositoryTests` with `GetUpcomingConcertsAsync_CacheEmpty_QueriesDatabaseAndCachesResult` and `GetUpcomingConcertsAsync_CachePopulated_ReturnsCachedData` in `src/Relecloud.Tests/HybridCacheConcertRepositoryTests.cs`
+- [X] T012 [P] [US1] Add test `CreateConcertAsync_Succeeds_InvalidatesConcertTag` verifying cache invalidation after concert creation in `src/Relecloud.Tests/HybridCacheConcertRepositoryTests.cs`
 
 **Checkpoint**: At this point, User Story 1 should be fully functional and testable independently
 
@@ -69,13 +69,13 @@
 
 ### Implementation for User Story 2
 
-- [ ] T013 [US2] Add `HybridCache` dependency to `SearchController` constructor and cache `SuggestConcertsAsync` with key `search:suggest:{normalized-query}`, tag `["search-suggestion"]`, and 5-min TTL in `src/Relecloud.Web.CallCenter.Api/Controllers/SearchController.cs`
-- [ ] T014 [US2] Add `ILogger` cache-hit/miss debug logging for suggestion caching in `src/Relecloud.Web.CallCenter.Api/Controllers/SearchController.cs`
+- [X] T013 [US2] Add `HybridCache` dependency to `SearchController` constructor and cache `SuggestConcertsAsync` with key `search:suggest:{normalized-query}`, tag `["search-suggestion"]`, and 5-min TTL in `src/Relecloud.Web.CallCenter.Api/Controllers/SearchController.cs`
+- [X] T014 [US2] Add `ILogger` cache-hit/miss debug logging for suggestion caching in `src/Relecloud.Web.CallCenter.Api/Controllers/SearchController.cs`
 
 ### Tests for User Story 2
 
-- [ ] T015 [P] [US2] Add test `GetConcertByIdAsync_CachePopulated_ReturnsCachedConcert` and `GetConcertByIdAsync_ConcertUpdated_ReturnsFreshData` in `src/Relecloud.Tests/HybridCacheConcertRepositoryTests.cs`
-- [ ] T016 [P] [US2] Create test class `HybridCacheSearchControllerTests` with `SuggestConcertsAsync_CacheEmpty_CallsServiceAndCachesResult` and `SuggestConcertsAsync_CachePopulated_ReturnsCachedSuggestions` in `src/Relecloud.Tests/HybridCacheSearchControllerTests.cs`
+- [X] T015 [P] [US2] Add test `GetConcertByIdAsync_CachePopulated_ReturnsCachedConcert` and `GetConcertByIdAsync_ConcertUpdated_ReturnsFreshData` in `src/Relecloud.Tests/HybridCacheConcertRepositoryTests.cs`
+- [X] T016 [P] [US2] Create test class `HybridCacheSearchControllerTests` with `SuggestConcertsAsync_CacheEmpty_CallsServiceAndCachesResult` and `SuggestConcertsAsync_CachePopulated_ReturnsCachedSuggestions` in `src/Relecloud.Tests/HybridCacheSearchControllerTests.cs`
 
 **Checkpoint**: At this point, User Stories 1 AND 2 should both work independently
 
@@ -89,18 +89,18 @@
 
 ### Implementation for User Story 3
 
-- [ ] T017 [P] [US3] Add caching to `GetTicketByIdAsync` using `HybridCache.GetOrCreateAsync` with key `ticket:id:{id}`, tag `["ticket"]`, and 10-min TTL in `src/Relecloud.Web.CallCenter.Api/Services/SqlDatabaseConcertRepository/SqlDatabaseConcertRepository.cs`
-- [ ] T018 [P] [US3] Add caching to `GetAllTicketsAsync` using `HybridCache.GetOrCreateAsync` with key `ticket:user:{userId}:{skip}:{take}`, tag `["ticket"]`, and 10-min TTL in `src/Relecloud.Web.CallCenter.Api/Services/SqlDatabaseConcertRepository/SqlDatabaseConcertRepository.cs`
-- [ ] T019 [P] [US3] Add caching to `GetCountForAllTicketsAsync` using `HybridCache.GetOrCreateAsync` with key `ticket:count:{userId}`, tag `["ticket"]`, and 10-min TTL in `src/Relecloud.Web.CallCenter.Api/Services/SqlDatabaseConcertRepository/SqlDatabaseConcertRepository.cs`
-- [ ] T020 [P] [US3] Add caching to `GetUserByIdAsync` using `HybridCache.GetOrCreateAsync` with key `user:id:{id}`, tag `["user"]`, and 10-min TTL in `src/Relecloud.Web.CallCenter.Api/Services/SqlDatabaseConcertRepository/SqlDatabaseConcertRepository.cs`
-- [ ] T021 [US3] Add `HybridCache.RemoveByTagAsync("user")` to `CreateOrUpdateUserAsync` in `src/Relecloud.Web.CallCenter.Api/Services/SqlDatabaseConcertRepository/SqlDatabaseConcertRepository.cs`
-- [ ] T021b [US3] Add `HybridCache` dependency to `TicketManagementService` constructor and call `HybridCache.RemoveByTagAsync("ticket")` after `SaveChangesAsync()` in `ReserveTicketsAsync` in `src/Relecloud.Web.CallCenter.Api/Services/TicketManagementService/TicketManagementService.cs`
-- [ ] T022 [US3] Add `ILogger` cache-hit/miss debug logging to `GetTicketByIdAsync`, `GetAllTicketsAsync`, `GetCountForAllTicketsAsync`, and `GetUserByIdAsync` in `src/Relecloud.Web.CallCenter.Api/Services/SqlDatabaseConcertRepository/SqlDatabaseConcertRepository.cs`
+- [X] T017 [P] [US3] Add caching to `GetTicketByIdAsync` using `HybridCache.GetOrCreateAsync` with key `ticket:id:{id}`, tag `["ticket"]`, and 10-min TTL in `src/Relecloud.Web.CallCenter.Api/Services/SqlDatabaseConcertRepository/SqlDatabaseConcertRepository.cs`
+- [X] T018 [P] [US3] Add caching to `GetAllTicketsAsync` using `HybridCache.GetOrCreateAsync` with key `ticket:user:{userId}:{skip}:{take}`, tag `["ticket"]`, and 10-min TTL in `src/Relecloud.Web.CallCenter.Api/Services/SqlDatabaseConcertRepository/SqlDatabaseConcertRepository.cs`
+- [X] T019 [P] [US3] Add caching to `GetCountForAllTicketsAsync` using `HybridCache.GetOrCreateAsync` with key `ticket:count:{userId}`, tag `["ticket"]`, and 10-min TTL in `src/Relecloud.Web.CallCenter.Api/Services/SqlDatabaseConcertRepository/SqlDatabaseConcertRepository.cs`
+- [X] T020 [P] [US3] Add caching to `GetUserByIdAsync` using `HybridCache.GetOrCreateAsync` with key `user:id:{id}`, tag `["user"]`, and 10-min TTL in `src/Relecloud.Web.CallCenter.Api/Services/SqlDatabaseConcertRepository/SqlDatabaseConcertRepository.cs`
+- [X] T021 [US3] Add `HybridCache.RemoveByTagAsync("user")` to `CreateOrUpdateUserAsync` in `src/Relecloud.Web.CallCenter.Api/Services/SqlDatabaseConcertRepository/SqlDatabaseConcertRepository.cs`
+- [X] T021b [US3] Add `HybridCache` dependency to `TicketManagementService` constructor and call `HybridCache.RemoveByTagAsync("ticket")` after `SaveChangesAsync()` in `ReserveTicketsAsync` in `src/Relecloud.Web.CallCenter.Api/Services/TicketManagementService/TicketManagementService.cs`
+- [X] T022 [US3] Add `ILogger` cache-hit/miss debug logging to `GetTicketByIdAsync`, `GetAllTicketsAsync`, `GetCountForAllTicketsAsync`, and `GetUserByIdAsync` in `src/Relecloud.Web.CallCenter.Api/Services/SqlDatabaseConcertRepository/SqlDatabaseConcertRepository.cs`
 
 ### Tests for User Story 3
 
-- [ ] T023 [P] [US3] Create test class `HybridCacheTicketRepositoryTests` with `GetAllTicketsAsync_CachePopulated_ReturnsCachedTickets` and `GetTicketByIdAsync_CacheEmpty_QueriesDatabaseAndCaches` in `src/Relecloud.Tests/HybridCacheTicketRepositoryTests.cs`
-- [ ] T024 [P] [US3] Create test class `HybridCacheUserRepositoryTests` with `GetUserByIdAsync_CachePopulated_ReturnsCachedUser` and `CreateOrUpdateUserAsync_Succeeds_InvalidatesUserTag` in `src/Relecloud.Tests/HybridCacheUserRepositoryTests.cs`
+- [X] T023 [P] [US3] Create test class `HybridCacheTicketRepositoryTests` with `GetAllTicketsAsync_CachePopulated_ReturnsCachedTickets` and `GetTicketByIdAsync_CacheEmpty_QueriesDatabaseAndCaches` in `src/Relecloud.Tests/HybridCacheTicketRepositoryTests.cs`
+- [X] T024 [P] [US3] Create test class `HybridCacheUserRepositoryTests` with `GetUserByIdAsync_CachePopulated_ReturnsCachedUser` and `CreateOrUpdateUserAsync_Succeeds_InvalidatesUserTag` in `src/Relecloud.Tests/HybridCacheUserRepositoryTests.cs`
 
 **Checkpoint**: All user stories should now be independently functional
 
@@ -110,9 +110,9 @@
 
 **Purpose**: Validation, cleanup, and build verification
 
-- [ ] T025 [P] Verify both projects build with zero warnings: `dotnet build src/Relecloud.Web.CallCenter.Api/Relecloud.Web.CallCenter.Api.csproj` and `dotnet build src/Relecloud.Web.CallCenter/Relecloud.Web.CallCenter.csproj`
-- [ ] T026 [P] Run full test suite: `dotnet test src/Relecloud.Tests/Relecloud.Tests.csproj` and confirm all tests pass
-- [ ] T027 Run quickstart.md validation steps to confirm end-to-end caching behavior
+- [X] T025 [P] Verify both projects build with zero warnings: `dotnet build src/Relecloud.Web.CallCenter.Api/Relecloud.Web.CallCenter.Api.csproj` and `dotnet build src/Relecloud.Web.CallCenter/Relecloud.Web.CallCenter.csproj`
+- [X] T026 [P] Run full test suite: `dotnet test src/Relecloud.Tests/Relecloud.Tests.csproj` and confirm all tests pass
+- [X] T027 Run quickstart.md validation steps to confirm end-to-end caching behavior
 
 ---
 

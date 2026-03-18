@@ -1,20 +1,21 @@
 ﻿using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Caching.Distributed;
+using Microsoft.Extensions.Caching.Hybrid;
 using Relecloud.Web.Api.Infrastructure;
 using Relecloud.Web.Models.ConcertContext;
-using System.Text.Json;
 
 namespace Relecloud.Web.Api.Services.SqlDatabaseConcertRepository
 {
     public class SqlDatabaseConcertRepository : IConcertRepository, IDisposable
     {
         private readonly ConcertDataContext database;
-        private readonly IDistributedCache cache;
+        private readonly HybridCache cache;
+        private readonly ILogger<SqlDatabaseConcertRepository> logger;
 
-        public SqlDatabaseConcertRepository(ConcertDataContext database, IDistributedCache cache)
+        public SqlDatabaseConcertRepository(ConcertDataContext database, HybridCache cache, ILogger<SqlDatabaseConcertRepository> logger)
         {
             this.database = database;
             this.cache = cache;
+            this.logger = logger;
         }
 
         public void Initialize()
@@ -26,7 +27,8 @@ namespace Relecloud.Web.Api.Services.SqlDatabaseConcertRepository
         {
             database.Add(newConcert);
             await this.database.SaveChangesAsync();
-            this.cache.Remove(CacheKeys.UpcomingConcerts);
+            await this.cache.RemoveByTagAsync(CacheKeys.ConcertTag);
+            await this.cache.RemoveByTagAsync(CacheKeys.SearchSuggestionTag);
             return CreateResult.SuccessResult(newConcert.Id);
         }
 
@@ -34,18 +36,20 @@ namespace Relecloud.Web.Api.Services.SqlDatabaseConcertRepository
         {
             database.Update(existingConcert);
             await database.SaveChangesAsync();
-            this.cache.Remove(CacheKeys.UpcomingConcerts);
+            await this.cache.RemoveByTagAsync(CacheKeys.ConcertTag);
+            await this.cache.RemoveByTagAsync(CacheKeys.SearchSuggestionTag);
             return UpdateResult.SuccessResult();
         }
 
         public async Task<DeleteResult> DeleteConcertAsync(int concertId)
         {
             var existingConcert = this.database.Concerts.SingleOrDefault(c => c.Id == concertId);
-            if (existingConcert != null)
+            if (existingConcert is not null)
             {
                 database.Remove(existingConcert);
                 await database.SaveChangesAsync();
-                this.cache.Remove(CacheKeys.UpcomingConcerts);
+                await this.cache.RemoveByTagAsync(CacheKeys.ConcertTag);
+                await this.cache.RemoveByTagAsync(CacheKeys.SearchSuggestionTag);
             }
 
             return DeleteResult.SuccessResult();
@@ -53,67 +57,130 @@ namespace Relecloud.Web.Api.Services.SqlDatabaseConcertRepository
 
         public async Task<Concert?> GetConcertByIdAsync(int id)
         {
-            return await this.database.Concerts.AsNoTracking().Where(c => c.Id == id).SingleOrDefaultAsync();
+            var cacheKey = $"concert:id:{id}";
+            bool isCacheMiss = false;
+            var result = await this.cache.GetOrCreateAsync(
+                cacheKey,
+                async cancel =>
+                {
+                    isCacheMiss = true;
+                    return await this.database.Concerts.AsNoTracking().Where(c => c.Id == id).SingleOrDefaultAsync(cancel);
+                },
+                new HybridCacheEntryOptions
+                {
+                    Expiration = CacheKeys.DefaultEntityTtl,
+                    LocalCacheExpiration = CacheKeys.DefaultEntityTtl,
+                },
+                [CacheKeys.ConcertTag]);
+            logger.LogDebug("Cache {Status} for key {CacheKey}", isCacheMiss ? "Miss" : "Hit", cacheKey);
+            return result;
         }
 
         public async Task<ICollection<Concert>> GetConcertsByIdAsync(ICollection<int> ids)
         {
-            return await this.database.Concerts.AsNoTracking().Where(c => ids.Contains(c.Id)).ToListAsync();
+            var sortedIds = string.Join(",", ids.OrderBy(id => id));
+            var cacheKey = $"concert:ids:{sortedIds}";
+            bool isCacheMiss = false;
+            var result = await this.cache.GetOrCreateAsync(
+                cacheKey,
+                async cancel =>
+                {
+                    isCacheMiss = true;
+                    return await this.database.Concerts.AsNoTracking().Where(c => ids.Contains(c.Id)).ToListAsync(cancel);
+                },
+                new HybridCacheEntryOptions
+                {
+                    Expiration = CacheKeys.DefaultEntityTtl,
+                    LocalCacheExpiration = CacheKeys.DefaultEntityTtl,
+                },
+                [CacheKeys.ConcertTag]);
+            logger.LogDebug("Cache {Status} for key {CacheKey}", isCacheMiss ? "Miss" : "Hit", cacheKey);
+            return result ?? [];
         }
 
         public async Task<ICollection<Concert>> GetUpcomingConcertsAsync(int count)
         {
-            IList<Concert>? concerts;
-            var concertsJson = await this.cache.GetStringAsync(CacheKeys.UpcomingConcerts);
-            if (concertsJson != null)
-            {
-                // We have cached data, deserialize the JSON data.
-                concerts = JsonSerializer.Deserialize<IList<Concert>>(concertsJson);
-            }
-            else
-            {
-                // There's nothing in the cache, retrieve data from the repository and cache it for one hour.
-                concerts = await this.database.Concerts.AsNoTracking()
-                    .Where(c => c.StartTime > DateTimeOffset.UtcNow && c.IsVisible)
-                    .OrderBy(c => c.StartTime)
-                    .Take(count)
-                    .ToListAsync();
-                concertsJson = JsonSerializer.Serialize(concerts);
-                var cacheOptions = new DistributedCacheEntryOptions
+            var cacheKey = $"concert:upcoming:{count}";
+            bool isCacheMiss = false;
+            var result = await this.cache.GetOrCreateAsync(
+                cacheKey,
+                async cancel =>
                 {
-                    AbsoluteExpirationRelativeToNow = TimeSpan.FromHours(1)
-                };
-                await this.cache.SetStringAsync(CacheKeys.UpcomingConcerts, concertsJson, cacheOptions);
-            }
-            return concerts ?? new List<Concert>();
+                    isCacheMiss = true;
+                    return await this.database.Concerts.AsNoTracking()
+                        .Where(c => c.StartTime > DateTimeOffset.UtcNow && c.IsVisible)
+                        .OrderBy(c => c.StartTime)
+                        .Take(count)
+                        .ToListAsync(cancel);
+                },
+                new HybridCacheEntryOptions
+                {
+                    Expiration = CacheKeys.UpcomingConcertsTtl,
+                    LocalCacheExpiration = CacheKeys.UpcomingConcertsTtl,
+                },
+                [CacheKeys.ConcertTag]);
+            logger.LogDebug("Cache {Status} for key {CacheKey}", isCacheMiss ? "Miss" : "Hit", cacheKey);
+            return result ?? [];
         }
 
         public async Task<UpdateResult> CreateOrUpdateUserAsync(User user)
         {
             var dbUser = await this.database.Users.FindAsync(user.Id);
-            if (dbUser == null)
+            if (dbUser is null)
             {
                 dbUser = new User { Id = user.Id };
                 this.database.Users.Add(dbUser);
             }
             dbUser.DisplayName = user.DisplayName;
             await this.database.SaveChangesAsync();
+            await this.cache.RemoveByTagAsync(CacheKeys.UserTag);
 
             return UpdateResult.SuccessResult();
         }
 
         public async Task<int> GetCountForAllTicketsAsync(string userId)
         {
-            return await this.database.Tickets.CountAsync(t => t.UserId == userId);
+            var cacheKey = $"ticket:count:{userId}";
+            bool isCacheMiss = false;
+            var result = await this.cache.GetOrCreateAsync(
+                cacheKey,
+                async cancel =>
+                {
+                    isCacheMiss = true;
+                    return await this.database.Tickets.CountAsync(t => t.UserId == userId, cancel);
+                },
+                new HybridCacheEntryOptions
+                {
+                    Expiration = CacheKeys.DefaultEntityTtl,
+                    LocalCacheExpiration = CacheKeys.DefaultEntityTtl,
+                },
+                [CacheKeys.TicketTag]);
+            logger.LogDebug("Cache {Status} for key {CacheKey}", isCacheMiss ? "Miss" : "Hit", cacheKey);
+            return result;
         }
 
         public async Task<PagedResult<Ticket>> GetAllTicketsAsync(string userId, int skip, int take)
         {
-            var pageOfData = await this.database.Tickets.AsNoTracking().Include(t => t.Concert).Where(t => t.UserId == userId)
-                .OrderByDescending(t => t.Id).Skip(skip).Take(take).ToListAsync();
-            var totalCount = await this.database.Tickets.Where(t => t.UserId == userId).CountAsync();
-
-            return new PagedResult<Ticket>(pageOfData, totalCount);
+            var cacheKey = $"ticket:user:{userId}:{skip}:{take}";
+            bool isCacheMiss = false;
+            var result = await this.cache.GetOrCreateAsync(
+                cacheKey,
+                async cancel =>
+                {
+                    isCacheMiss = true;
+                    var pageOfData = await this.database.Tickets.AsNoTracking().Include(t => t.Concert).Where(t => t.UserId == userId)
+                        .OrderByDescending(t => t.Id).Skip(skip).Take(take).ToListAsync(cancel);
+                    var totalCount = await this.database.Tickets.Where(t => t.UserId == userId).CountAsync(cancel);
+                    return new PagedResult<Ticket>(pageOfData, totalCount);
+                },
+                new HybridCacheEntryOptions
+                {
+                    Expiration = CacheKeys.DefaultEntityTtl,
+                    LocalCacheExpiration = CacheKeys.DefaultEntityTtl,
+                },
+                [CacheKeys.TicketTag]);
+            logger.LogDebug("Cache {Status} for key {CacheKey}", isCacheMiss ? "Miss" : "Hit", cacheKey);
+            return result!;
         }
 
         public void Dispose()
@@ -126,12 +193,44 @@ namespace Relecloud.Web.Api.Services.SqlDatabaseConcertRepository
 
         public async Task<Ticket?> GetTicketByIdAsync(int id)
         {
-            return await this.database.Tickets.AsNoTracking().Where(t => t.Id == id).SingleOrDefaultAsync();
+            var cacheKey = $"ticket:id:{id}";
+            bool isCacheMiss = false;
+            var result = await this.cache.GetOrCreateAsync(
+                cacheKey,
+                async cancel =>
+                {
+                    isCacheMiss = true;
+                    return await this.database.Tickets.AsNoTracking().Where(t => t.Id == id).SingleOrDefaultAsync(cancel);
+                },
+                new HybridCacheEntryOptions
+                {
+                    Expiration = CacheKeys.DefaultEntityTtl,
+                    LocalCacheExpiration = CacheKeys.DefaultEntityTtl,
+                },
+                [CacheKeys.TicketTag]);
+            logger.LogDebug("Cache {Status} for key {CacheKey}", isCacheMiss ? "Miss" : "Hit", cacheKey);
+            return result;
         }
 
         public async Task<User?> GetUserByIdAsync(string id)
         {
-            return await this.database.Users.AsNoTracking().Where(u => u.Id == id).SingleOrDefaultAsync();
+            var cacheKey = $"user:id:{id}";
+            bool isCacheMiss = false;
+            var result = await this.cache.GetOrCreateAsync(
+                cacheKey,
+                async cancel =>
+                {
+                    isCacheMiss = true;
+                    return await this.database.Users.AsNoTracking().Where(u => u.Id == id).SingleOrDefaultAsync(cancel);
+                },
+                new HybridCacheEntryOptions
+                {
+                    Expiration = CacheKeys.DefaultEntityTtl,
+                    LocalCacheExpiration = CacheKeys.DefaultEntityTtl,
+                },
+                [CacheKeys.UserTag]);
+            logger.LogDebug("Cache {Status} for key {CacheKey}", isCacheMiss ? "Miss" : "Hit", cacheKey);
+            return result;
         }
 
         public async Task<Customer?> GetCustomerByEmailAsync(string email)

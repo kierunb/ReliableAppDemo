@@ -1,4 +1,6 @@
 ﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Hybrid;
+using Relecloud.Web.Api.Infrastructure;
 using Relecloud.Web.Api.Services.SqlDatabaseConcertRepository;
 using Relecloud.Web.Models.ConcertContext;
 using Relecloud.Web.Models.TicketManagement;
@@ -9,12 +11,14 @@ namespace Relecloud.Web.Api.Services.TicketManagementService
     {
         private readonly ConcertDataContext database;
         private readonly ITicketRenderingService ticketRenderingService;
+        private readonly HybridCache cache;
         private readonly ILogger<TicketManagementService> logger;
 
-        public TicketManagementService(ConcertDataContext database, ITicketRenderingService ticketRenderingService, ILogger<TicketManagementService> logger)
+        public TicketManagementService(ConcertDataContext database, ITicketRenderingService ticketRenderingService, HybridCache cache, ILogger<TicketManagementService> logger)
         {
             this.database = database;
             this.ticketRenderingService = ticketRenderingService;
+            this.cache = cache;
             this.logger = logger;
         }
 
@@ -61,6 +65,8 @@ namespace Relecloud.Web.Api.Services.TicketManagementService
             }
 
             await database.SaveChangesAsync();
+
+            await this.cache.RemoveByTagAsync(CacheKeys.TicketTag);
 
             foreach (var ticket in newTickets)
             {

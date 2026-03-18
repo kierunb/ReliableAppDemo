@@ -6,6 +6,7 @@ using Azure.Storage.Blobs;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Identity.Web;
 using Microsoft.IdentityModel.Logging;
+using Microsoft.Extensions.Caching.Hybrid;
 using Relecloud.Web.Api.Infrastructure;
 using Relecloud.Web.Api.Services;
 using Relecloud.Web.Api.Services.MockServices;
@@ -51,6 +52,18 @@ namespace Relecloud.Web.Api
             AddAzureSearchService(services);
             AddConcertContextServices(services);
             AddDistributedSession(services, _credential);
+
+            services.AddHybridCache(options =>
+            {
+                options.MaximumPayloadBytes = 1_048_576;
+                options.MaximumKeyLength = 1024;
+                options.DefaultEntryOptions = new HybridCacheEntryOptions
+                {
+                    Expiration = TimeSpan.FromMinutes(10),
+                    LocalCacheExpiration = TimeSpan.FromMinutes(10),
+                };
+            });
+
             AddPaymentGatewayService(services);
             AddTicketManagementService(services);
             AddTicketImageService(services);
