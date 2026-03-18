@@ -9,6 +9,7 @@ tools: ['vscode', 'execute', 'read', 'agent', 'io.github.upstash/context7/*', 'e
 
 You create plans. You do NOT write code.
 Use plan template provided in plans/template.md. Always follow this structure.
+Save the plan in a markdown file in the plans directory. Name the file with the format `{feature-name}-plan.md`.
 
 ## Workflow
 
