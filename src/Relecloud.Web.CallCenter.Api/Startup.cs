@@ -13,6 +13,7 @@ using Relecloud.Web.Api.Services.Search;
 using Relecloud.Web.Api.Services.SqlDatabaseConcertRepository;
 using Relecloud.Web.Api.Services.TicketManagementService;
 using Relecloud.Web.Models.Services;
+using Microsoft.Extensions.Caching.Hybrid;
 using Relecloud.Web.Services.Search;
 using System.Diagnostics;
 
@@ -51,6 +52,7 @@ namespace Relecloud.Web.Api
             AddAzureSearchService(services);
             AddConcertContextServices(services);
             AddDistributedSession(services, _credential);
+            AddHybridCache(services);
             AddPaymentGatewayService(services);
             AddTicketManagementService(services);
             AddTicketImageService(services);
@@ -142,6 +144,19 @@ namespace Relecloud.Web.Api
             }
         }
 
+        private static void AddHybridCache(IServiceCollection services)
+        {
+            // HybridCache provides L1 in-process + L2 distributed (IDistributedCache) caching
+            // with built-in stampede protection and tag-based invalidation.
+            services.AddHybridCache(options =>
+            {
+                options.DefaultEntryOptions = new HybridCacheEntryOptions
+                {
+                    Expiration = TimeSpan.FromMinutes(30),
+                    LocalCacheExpiration = TimeSpan.FromMinutes(5)
+                };
+            });
+        }
 
         private void AddPaymentGatewayService(IServiceCollection services)
         {

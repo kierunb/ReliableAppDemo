@@ -1,4 +1,6 @@
 ﻿using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Caching.Hybrid;
+using Relecloud.Web.Api.Infrastructure;
 using Relecloud.Web.Api.Services;
 using Relecloud.Web.Models.ConcertContext;
 using System.Net.Mime;
@@ -11,11 +13,13 @@ namespace Relecloud.Web.Api.Controllers
     {
         private readonly ILogger<UserController> logger;
         private readonly IConcertRepository concertRepository;
+        private readonly HybridCache cache;
 
-        public UserController(ILogger<UserController> logger, IConcertRepository concertRepository)
+        public UserController(ILogger<UserController> logger, IConcertRepository concertRepository, HybridCache cache)
         {
             this.logger = logger;
             this.concertRepository = concertRepository;
+            this.cache = cache;
         }
 
         [HttpGet("{id}", Name = "GetUserById")]
@@ -27,10 +31,19 @@ namespace Relecloud.Web.Api.Controllers
         {
             try
             {
-                var user = await this.concertRepository.GetUserByIdAsync(id);
+                var user = await this.cache.GetOrCreateAsync(
+                    $"{CacheKeys.UserPrefix}{id}",
+                    async cancel => await this.concertRepository.GetUserByIdAsync(id),
+                    new HybridCacheEntryOptions
+                    {
+                        Expiration = TimeSpan.FromMinutes(30),
+                        LocalCacheExpiration = TimeSpan.FromMinutes(5)
+                    },
+                    [CacheKeys.UsersTag]);
 
-                if (user == null)
+                if (user is null)
                 {
+                    await this.cache.RemoveAsync($"{CacheKeys.UserPrefix}{id}");
                     return NotFound();
                 }
 
@@ -58,6 +71,8 @@ namespace Relecloud.Web.Api.Controllers
                 }
 
                 await this.concertRepository.CreateOrUpdateUserAsync(model);
+                await this.cache.RemoveByTagAsync(CacheKeys.UsersTag);
+                await this.cache.RemoveAsync($"{CacheKeys.UserPrefix}{model.Id}");
 
                 return Accepted();
             }
