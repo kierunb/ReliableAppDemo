@@ -15,6 +15,8 @@ namespace Relecloud.Web.CallCenter.Controllers
     {
         #region Fields
 
+        private const int MaxTicketsPerConcert = 10;
+
         private readonly ITicketPurchaseService ticketPurchaseService;
         private readonly IConcertContextService concertService;
         private readonly TelemetryClient telemetryClient;
@@ -56,15 +58,13 @@ namespace Relecloud.Web.CallCenter.Controllers
 
         public async Task<IActionResult> Add(int concertId)
         {
-            var model = await this.concertService.GetConcertByIdAsync(concertId);
+            var model = await concertService.GetConcertByIdAsync(concertId);
             if (model == null)
             {
                 return NotFound();
             }
             return View(model);
         }
-
-        private const int MaxTicketsPerConcert = 10;
 
         [HttpPost]
         public IActionResult Add(int concertId, int count)
@@ -74,33 +74,34 @@ namespace Relecloud.Web.CallCenter.Controllers
                 return BadRequest("Ticket count must be greater than zero.");
             }
 
-            if (ModelState.IsValid)
+            if (!ModelState.IsValid)
             {
-                try
-                {
-                    var cartData = GetCartData();
-                    var currentCount = cartData.ContainsKey(concertId) ? cartData[concertId] : 0;
-                    if (currentCount + count > MaxTicketsPerConcert)
-                    {
-                        return BadRequest($"Cannot exceed {MaxTicketsPerConcert} tickets per concert.");
-                    }
-
-                    if (!cartData.ContainsKey(concertId))
-                    {
-                        cartData.Add(concertId, 0);
-                    }
-                    cartData[concertId] = cartData[concertId] + count;
-                    SetCartData(cartData);
-                    this.telemetryClient.TrackEvent("AddToCart", new Dictionary<string, string> {
-                        { "ConcertId", concertId.ToString() },
-                        { "Count", count.ToString() }
-                    });
-                }
-                catch (Exception ex)
-                {
-                    this.logger.LogError(ex, $"Unable to add {concertId} to cart");
-                }
+                return RedirectToAction(nameof(Index));
             }
+
+            try
+            {
+                var cartData = GetCartData();
+                cartData.TryGetValue(concertId, out var currentCount);
+
+                if (currentCount + count > MaxTicketsPerConcert)
+                {
+                    return BadRequest($"Cannot exceed {MaxTicketsPerConcert} tickets per concert.");
+                }
+
+                cartData[concertId] = currentCount + count;
+                SetCartData(cartData);
+                telemetryClient.TrackEvent("AddToCart", new Dictionary<string, string>
+                {
+                    { "ConcertId", concertId.ToString() },
+                    { "Count", count.ToString() }
+                });
+            }
+            catch (Exception ex)
+            {
+                logger.LogError(ex, "Unable to add {ConcertId} to cart", concertId);
+            }
+
             return RedirectToAction(nameof(Index));
         }
 
@@ -111,22 +112,24 @@ namespace Relecloud.Web.CallCenter.Controllers
         [HttpPost]
         public IActionResult Remove(int concertId)
         {
-            if (ModelState.IsValid)
+            if (!ModelState.IsValid)
             {
-                try
+                return RedirectToAction(nameof(Index));
+            }
+
+            try
+            {
+                var cartData = GetCartData();
+                cartData.Remove(concertId);
+                SetCartData(cartData);
+                telemetryClient.TrackEvent("RemoveFromCart", new Dictionary<string, string>
                 {
-                    var cartData = GetCartData();
-                    if (cartData.ContainsKey(concertId))
-                    {
-                        cartData.Remove(concertId);
-                    }
-                    SetCartData(cartData);
-                    this.telemetryClient.TrackEvent("RemoveFromCart", new Dictionary<string, string> { { "ConcertId", concertId.ToString() } });
-                }
-                catch (Exception ex)
-                {
-                    this.logger.LogError(ex, $"Unable to remove {concertId} to cart");
-                }
+                    { "ConcertId", concertId.ToString() }
+                });
+            }
+            catch (Exception ex)
+            {
+                logger.LogError(ex, "Unable to remove {ConcertId} from cart", concertId);
             }
 
             return RedirectToAction(nameof(Index));
@@ -159,62 +162,57 @@ namespace Relecloud.Web.CallCenter.Controllers
                     ModelState.AddModelError(string.Empty, "Invalid form state data");
                     return View(nameof(Checkout), model);
                 }
-                if (ModelState.IsValid)
+
+                if (!ModelState.IsValid)
                 {
-                    var cartData = await GetCartAsync();
-                    if (!cartData.Concerts.Any())
-                    {
-                        ModelState.AddModelError(string.Empty, "Your cart is empty.");
-                        model.Cart = cartData;
-                        return View(nameof(Checkout), model);
-                    }
+                    model.Cart = await GetCartAsync();
+                    return View(nameof(Checkout), model);
+                }
 
-                    var serializableDictionary = MapToSerializableDictionary(cartData.Concerts);
+                var cartData = await GetCartAsync();
+                if (!cartData.Concerts.Any())
+                {
+                    ModelState.AddModelError(string.Empty, "Your cart is empty.");
+                    model.Cart = cartData;
+                    return View(nameof(Checkout), model);
+                }
 
-                    var purchaseResult = await this.ticketPurchaseService.PurchaseTicketAsync(new PurchaseTicketsRequest
-                    {
-                        ConcertIdsAndTicketCounts = serializableDictionary,
-                        PaymentDetails = model.PaymentDetails,
-                        UserId = User.GetUniqueId(),
-                    });
+                var purchaseResult = await ticketPurchaseService.PurchaseTicketAsync(new PurchaseTicketsRequest
+                {
+                    ConcertIdsAndTicketCounts = MapToSerializableDictionary(cartData.Concerts),
+                    PaymentDetails = model.PaymentDetails,
+                    UserId = User.GetUniqueId(),
+                });
 
-                    if (purchaseResult.Status == PurchaseTicketsResultStatus.Success)
-                    {
-                        // Remove all items from the cart.
-                        SetCartData(new Dictionary<int, int>());
-                        this.telemetryClient.TrackEvent("CheckoutCart");
-                        return RedirectToAction(nameof(Index), "Ticket");
-                    }
+                if (purchaseResult.Status == PurchaseTicketsResultStatus.Success)
+                {
+                    SetCartData(new Dictionary<int, int>());
+                    telemetryClient.TrackEvent("CheckoutCart");
+                    return RedirectToAction(nameof(Index), "Ticket");
+                }
 
-                    if (purchaseResult.ErrorMessages is null)
-                    {
-                        ModelState.AddModelError(string.Empty, "We're sorry but the purchasing service is unavailable at this time.");
-                    }
-                    else
-                    {
-                        ModelState.AddErrorMessages(purchaseResult.ErrorMessages);
-                    }
+                if (purchaseResult.ErrorMessages is null)
+                {
+                    ModelState.AddModelError(string.Empty, "We're sorry but the purchasing service is unavailable at this time.");
+                }
+                else
+                {
+                    ModelState.AddErrorMessages(purchaseResult.ErrorMessages);
                 }
             }
             catch (Exception ex)
             {
-                this.logger.LogError(ex, $"Unable to perform checkout for ${User.Identity!.Name}");
-                ModelState.AddModelError(string.Empty, "We're sorry for the iconvenience but there was an error while trying to process your order. Please try again later.");
+                logger.LogError(ex, "Unable to perform checkout for {UserName}", User.Identity!.Name);
+                ModelState.AddModelError(string.Empty, "We're sorry for the inconvenience but there was an error while trying to process your order. Please try again later.");
             }
 
             model.Cart = await GetCartAsync();
             return View(nameof(Checkout), model);
         }
 
-        private IDictionary<int, int> MapToSerializableDictionary(IDictionary<Concert, int> cartData)
+        private static IDictionary<int, int> MapToSerializableDictionary(IDictionary<Concert, int> cartData)
         {
-            var result = new Dictionary<int, int>();
-            foreach (var key in cartData.Keys)
-            {
-                result[key.Id] = cartData[key];
-            }
-
-            return result;
+            return cartData.ToDictionary(kvp => kvp.Key.Id, kvp => kvp.Value);
         }
 
         #endregion
@@ -224,17 +222,14 @@ namespace Relecloud.Web.CallCenter.Controllers
         // The key is the concert ID, the value is the number of items in the cart.
         private IDictionary<int, int> GetCartData()
         {
-            return this.HttpContext.Session.Get<IDictionary<int, int>>(nameof(CartViewModel)) ?? new Dictionary<int, int>();
+            return HttpContext.Session.Get<IDictionary<int, int>>(nameof(CartViewModel)) ?? new Dictionary<int, int>();
         }
 
         private void SetCartData(IDictionary<int, int> data)
         {
-            // Remove keys that have don't have items in the cart anymore.
-            foreach (var emptyItemKey in data.Where(item => item.Value <= 0).Select(item => item.Key).ToArray())
-            {
-                data.Remove(emptyItemKey);
-            }
-            this.HttpContext.Session.Set(nameof(CartViewModel), data);
+            var activeItems = data.Where(item => item.Value > 0)
+                .ToDictionary(item => item.Key, item => item.Value);
+            HttpContext.Session.Set(nameof(CartViewModel), activeItems);
         }
 
         private async Task<CartViewModel> GetCartAsync()
@@ -243,7 +238,7 @@ namespace Relecloud.Web.CallCenter.Controllers
             ICollection<Concert> concertsInCart = new List<Concert>();
             if (cartData.Count > 0)
             {
-                concertsInCart = await this.concertService.GetConcertsByIdAsync(cartData.Keys);
+                concertsInCart = await concertService.GetConcertsByIdAsync(cartData.Keys);
             }
 
             var concertCartData = concertsInCart.ToDictionary(concert => concert, concert => cartData[concert.Id]);

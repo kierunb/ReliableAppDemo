@@ -325,25 +325,16 @@ public class CartControllerTests : IDisposable
     [Fact]
     public async Task CheckoutConfirmed_SuccessfulPurchase_ClearsCartAndRedirectsToTicketIndex()
     {
-        var concert = new Concert { Id = 1, Title = "Test", Price = 50.0 };
-        SetSessionCart(new Dictionary<int, int> { { 1, 2 } });
-        mockConcertService.Setup(s => s.GetConcertsByIdAsync(It.IsAny<ICollection<int>>()))
-            .ReturnsAsync(new List<Concert> { concert });
-        mockTicketPurchaseService.Setup(s => s.PurchaseTicketAsync(It.IsAny<PurchaseTicketsRequest>()))
-            .ReturnsAsync(new PurchaseTicketsResult { Status = PurchaseTicketsResultStatus.Success });
-
+        SetupCartWithConcert(concertId: 1, ticketCount: 2);
+        SetupPurchaseResult(new PurchaseTicketsResult { Status = PurchaseTicketsResultStatus.Success });
         SetAuthenticatedUser("user-obj-id-123", "testuser@example.com");
 
-        var model = new CheckoutViewModel { PaymentDetails = CreateValidPaymentDetails() };
-
-        var result = await controller.CheckoutConfirmed(model);
+        var result = await controller.CheckoutConfirmed(CreateCheckoutModel());
 
         var redirect = Assert.IsType<RedirectToActionResult>(result);
         Assert.Equal(nameof(Index), redirect.ActionName);
         Assert.Equal("Ticket", redirect.ControllerName);
-
-        var cartData = GetSessionCart();
-        Assert.Empty(cartData);
+        Assert.Empty(GetSessionCart());
     }
 
     [Fact]
@@ -378,9 +369,7 @@ public class CartControllerTests : IDisposable
     {
         SetAuthenticatedUser("user-obj-id-123", "testuser@example.com");
 
-        var model = new CheckoutViewModel { PaymentDetails = CreateValidPaymentDetails() };
-
-        var result = await controller.CheckoutConfirmed(model);
+        var result = await controller.CheckoutConfirmed(CreateCheckoutModel());
 
         var viewResult = Assert.IsType<ViewResult>(result);
         Assert.Equal(nameof(CartController.Checkout), viewResult.ViewName);
@@ -391,22 +380,15 @@ public class CartControllerTests : IDisposable
     [Fact]
     public async Task CheckoutConfirmed_PurchaseFailsWithNullErrorMessages_AddsGenericErrorAndReturnsCheckoutView()
     {
-        var concert = new Concert { Id = 1, Title = "Test", Price = 50.0 };
-        SetSessionCart(new Dictionary<int, int> { { 1, 2 } });
-        mockConcertService.Setup(s => s.GetConcertsByIdAsync(It.IsAny<ICollection<int>>()))
-            .ReturnsAsync(new List<Concert> { concert });
-        mockTicketPurchaseService.Setup(s => s.PurchaseTicketAsync(It.IsAny<PurchaseTicketsRequest>()))
-            .ReturnsAsync(new PurchaseTicketsResult
-            {
-                Status = PurchaseTicketsResultStatus.UnableToProcess,
-                ErrorMessages = null
-            });
-
+        SetupCartWithConcert(concertId: 1, ticketCount: 2);
+        SetupPurchaseResult(new PurchaseTicketsResult
+        {
+            Status = PurchaseTicketsResultStatus.UnableToProcess,
+            ErrorMessages = null
+        });
         SetAuthenticatedUser("user-obj-id-123", "testuser@example.com");
 
-        var model = new CheckoutViewModel { PaymentDetails = CreateValidPaymentDetails() };
-
-        var result = await controller.CheckoutConfirmed(model);
+        var result = await controller.CheckoutConfirmed(CreateCheckoutModel());
 
         var viewResult = Assert.IsType<ViewResult>(result);
         Assert.Equal(nameof(CartController.Checkout), viewResult.ViewName);
@@ -416,25 +398,18 @@ public class CartControllerTests : IDisposable
     [Fact]
     public async Task CheckoutConfirmed_PurchaseFailsWithErrorMessages_AddsSpecificErrorsAndReturnsCheckoutView()
     {
-        var concert = new Concert { Id = 1, Title = "Test", Price = 50.0 };
-        SetSessionCart(new Dictionary<int, int> { { 1, 2 } });
-        mockConcertService.Setup(s => s.GetConcertsByIdAsync(It.IsAny<ICollection<int>>()))
-            .ReturnsAsync(new List<Concert> { concert });
-        mockTicketPurchaseService.Setup(s => s.PurchaseTicketAsync(It.IsAny<PurchaseTicketsRequest>()))
-            .ReturnsAsync(new PurchaseTicketsResult
+        SetupCartWithConcert(concertId: 1, ticketCount: 2);
+        SetupPurchaseResult(new PurchaseTicketsResult
+        {
+            Status = PurchaseTicketsResultStatus.NotEnoughTicketsRemaining,
+            ErrorMessages = new Dictionary<string, IEnumerable<string>>
             {
-                Status = PurchaseTicketsResultStatus.NotEnoughTicketsRemaining,
-                ErrorMessages = new Dictionary<string, IEnumerable<string>>
-                {
-                    { string.Empty, new[] { "Not enough tickets remaining" } }
-                }
-            });
-
+                { string.Empty, new[] { "Not enough tickets remaining" } }
+            }
+        });
         SetAuthenticatedUser("user-obj-id-123", "testuser@example.com");
 
-        var model = new CheckoutViewModel { PaymentDetails = CreateValidPaymentDetails() };
-
-        var result = await controller.CheckoutConfirmed(model);
+        var result = await controller.CheckoutConfirmed(CreateCheckoutModel());
 
         var viewResult = Assert.IsType<ViewResult>(result);
         Assert.Equal(nameof(CartController.Checkout), viewResult.ViewName);
@@ -444,18 +419,12 @@ public class CartControllerTests : IDisposable
     [Fact]
     public async Task CheckoutConfirmed_ServiceThrowsException_AddsGenericErrorAndReturnsCheckoutView()
     {
-        var concert = new Concert { Id = 1, Title = "Test", Price = 50.0 };
-        SetSessionCart(new Dictionary<int, int> { { 1, 2 } });
-        mockConcertService.Setup(s => s.GetConcertsByIdAsync(It.IsAny<ICollection<int>>()))
-            .ReturnsAsync(new List<Concert> { concert });
+        SetupCartWithConcert(concertId: 1, ticketCount: 2);
         mockTicketPurchaseService.Setup(s => s.PurchaseTicketAsync(It.IsAny<PurchaseTicketsRequest>()))
             .ThrowsAsync(new Exception("Payment gateway timeout"));
-
         SetAuthenticatedUser("user-obj-id-123", "testuser@example.com");
 
-        var model = new CheckoutViewModel { PaymentDetails = CreateValidPaymentDetails() };
-
-        var result = await controller.CheckoutConfirmed(model);
+        var result = await controller.CheckoutConfirmed(CreateCheckoutModel());
 
         var viewResult = Assert.IsType<ViewResult>(result);
         Assert.Equal(nameof(CartController.Checkout), viewResult.ViewName);
@@ -506,6 +475,25 @@ public class CartControllerTests : IDisposable
         };
         var identity = new ClaimsIdentity(claims, "TestAuth");
         controller.ControllerContext.HttpContext.User = new ClaimsPrincipal(identity);
+    }
+
+    private void SetupCartWithConcert(int concertId, int ticketCount, double price = 50.0, string title = "Test")
+    {
+        var concert = new Concert { Id = concertId, Title = title, Price = price };
+        SetSessionCart(new Dictionary<int, int> { { concertId, ticketCount } });
+        mockConcertService.Setup(s => s.GetConcertsByIdAsync(It.IsAny<ICollection<int>>()))
+            .ReturnsAsync(new List<Concert> { concert });
+    }
+
+    private void SetupPurchaseResult(PurchaseTicketsResult result)
+    {
+        mockTicketPurchaseService.Setup(s => s.PurchaseTicketAsync(It.IsAny<PurchaseTicketsRequest>()))
+            .ReturnsAsync(result);
+    }
+
+    private CheckoutViewModel CreateCheckoutModel()
+    {
+        return new CheckoutViewModel { PaymentDetails = CreateValidPaymentDetails() };
     }
 
     private static PaymentDetails CreateValidPaymentDetails()
