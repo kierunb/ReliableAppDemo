@@ -64,14 +64,27 @@ namespace Relecloud.Web.CallCenter.Controllers
             return View(model);
         }
 
+        private const int MaxTicketsPerConcert = 10;
+
         [HttpPost]
         public IActionResult Add(int concertId, int count)
         {
+            if (count <= 0)
+            {
+                return BadRequest("Ticket count must be greater than zero.");
+            }
+
             if (ModelState.IsValid)
             {
                 try
                 {
                     var cartData = GetCartData();
+                    var currentCount = cartData.ContainsKey(concertId) ? cartData[concertId] : 0;
+                    if (currentCount + count > MaxTicketsPerConcert)
+                    {
+                        return BadRequest($"Cannot exceed {MaxTicketsPerConcert} tickets per concert.");
+                    }
+
                     if (!cartData.ContainsKey(concertId))
                     {
                         cartData.Add(concertId, 0);
@@ -149,6 +162,13 @@ namespace Relecloud.Web.CallCenter.Controllers
                 if (ModelState.IsValid)
                 {
                     var cartData = await GetCartAsync();
+                    if (!cartData.Concerts.Any())
+                    {
+                        ModelState.AddModelError(string.Empty, "Your cart is empty.");
+                        model.Cart = cartData;
+                        return View(nameof(Checkout), model);
+                    }
+
                     var serializableDictionary = MapToSerializableDictionary(cartData.Concerts);
 
                     var purchaseResult = await this.ticketPurchaseService.PurchaseTicketAsync(new PurchaseTicketsRequest
