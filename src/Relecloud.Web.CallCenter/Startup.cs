@@ -4,6 +4,7 @@
 using Azure.Core;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.Identity.Web;
 using Microsoft.Identity.Web.TokenCacheProviders.Distributed;
 using Microsoft.Identity.Web.UI;
@@ -41,7 +42,10 @@ namespace Relecloud.Web
             services.Configure<RelecloudApiOptions>(Configuration.GetSection("App:RelecloudApi"));
             services.AddOptions();
             AddMicrosoftEntraIdServices(services);
-            services.AddControllersWithViews();
+            services.AddControllersWithViews(options =>
+            {
+                options.Filters.Add(new AutoValidateAntiforgeryTokenAttribute());
+            });
             services.AddApplicationInsightsTelemetry(options =>
             {
                 options.ConnectionString = Configuration["App:Api:ApplicationInsights:ConnectionString"];
@@ -284,6 +288,7 @@ namespace Relecloud.Web
             // https://learn.microsoft.com/en-us/azure/architecture/best-practices/host-name-preservation
             app.UseForwardedHeaders();
 
+            app.UseMiddleware<SecurityHeadersMiddleware>();
             app.UseHttpsRedirection();
             app.UseStaticFiles();
 

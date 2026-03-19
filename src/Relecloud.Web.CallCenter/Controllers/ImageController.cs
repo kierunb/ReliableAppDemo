@@ -9,8 +9,8 @@ namespace Relecloud.Web.CallCenter.Controllers;
 [ApiController]
 public class ImageController : ControllerBase
 {
-    private ITicketImageService ticketImageService;
-    private ILogger<ImageController> logger;
+    private readonly ITicketImageService ticketImageService;
+    private readonly ILogger<ImageController> logger;
 
     public ImageController(ITicketImageService ticketImageService, ILogger<ImageController> logger)
     {
@@ -22,15 +22,34 @@ public class ImageController : ControllerBase
     [Authorize]
     public async Task<IActionResult> GetTicketImage(string imageName)
     {
+        if (string.IsNullOrWhiteSpace(imageName) ||
+            imageName.Contains("..", StringComparison.Ordinal) ||
+            imageName.Contains('/', StringComparison.Ordinal) ||
+            imageName.Contains('\\', StringComparison.Ordinal) ||
+            imageName.AsSpan().IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
+        {
+            return BadRequest("Invalid image name.");
+        }
+
         try
         {
             var imageStream = await this.ticketImageService.GetTicketImagesAsync(imageName);
 
-            return File(imageStream, "application/octet-stream");
+            var contentType = Path.GetExtension(imageName)?.ToLowerInvariant() switch
+            {
+                ".jpg" or ".jpeg" => "image/jpeg",
+                ".png" => "image/png",
+                ".gif" => "image/gif",
+                ".webp" => "image/webp",
+                ".svg" => "image/svg+xml",
+                _ => "application/octet-stream"
+            };
+
+            return File(imageStream, contentType);
         }
         catch (Exception ex)
         {
-            logger.LogError(ex, $"Unable to retrive image: {imageName}");
+            logger.LogError(ex, "Unable to retrieve image: {ImageName}", imageName);
             return Problem("Unable to get the image");
         }
     }

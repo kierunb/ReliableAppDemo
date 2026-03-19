@@ -86,7 +86,7 @@
                             <div class="alert alert-info offset-top-md">
                                 @foreach (var hitHighlight in concert.HitHighlights)
                                 {
-                                    <div class="highlight">@Html.Raw(hitHighlight)</div>
+                                    <div class="highlight">@Html.Raw(Html.Encode(hitHighlight).Replace("&lt;em&gt;", "<em>").Replace("&lt;/em&gt;", "</em>"))</div>
                                 }
                             </div>
                         }

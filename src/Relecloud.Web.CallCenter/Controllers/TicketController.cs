@@ -31,6 +31,11 @@ namespace Relecloud.Web.CallCenter.Controllers
 
         public async Task<IActionResult> Index(int currentPage)
         {
+            if (currentPage < 0)
+            {
+                currentPage = 0;
+            }
+
             try
             {
                 var userId = this.User.GetUniqueId();

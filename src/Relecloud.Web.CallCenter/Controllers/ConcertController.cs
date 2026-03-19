@@ -110,7 +110,7 @@ namespace Relecloud.Web.CallCenter.Controllers
             }
             catch (Exception ex)
             {
-                logger.LogError(ex, $"Unable to retrieve concertId: {id}");
+                logger.LogError(ex, "Unable to retrieve concertId: {ConcertId}", id);
                 return View();
             }
         }
@@ -160,7 +160,7 @@ namespace Relecloud.Web.CallCenter.Controllers
             }
             catch (Exception ex)
             {
-                logger.LogError(ex, $"Unable to retrieve concertId: {id}");
+                logger.LogError(ex, "Unable to retrieve concertId: {ConcertId}", id);
                 return View();
             }
         }
@@ -213,7 +213,7 @@ namespace Relecloud.Web.CallCenter.Controllers
             }
             catch (Exception ex)
             {
-                logger.LogError(ex, $"Unable to retrieve concertId: {id}");
+                logger.LogError(ex, "Unable to retrieve concertId: {ConcertId}", id);
                 return View();
             }
         }
@@ -237,7 +237,7 @@ namespace Relecloud.Web.CallCenter.Controllers
             }
             catch (Exception ex)
             {
-                this.logger.LogError(ex, $"Unable to display search results for query '{request.Query}'");
+                this.logger.LogError(ex, "Unable to display search results for query '{Query}'", request.Query);
                 return View(default(SearchResponse<Concert>));
             }
         }
@@ -255,7 +255,7 @@ namespace Relecloud.Web.CallCenter.Controllers
             }
             catch (Exception ex)
             {
-                this.logger.LogError(ex, $"Unable to suggest search results for query '{query}'");
+                this.logger.LogError(ex, "Unable to suggest search results for query '{Query}'", query);
                 return Json(new string[0]);
             }
         }
