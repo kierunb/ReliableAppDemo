@@ -1,5 +1,5 @@
 ---
-mode: ask
+agent: ask
 description: Evaluate skill description quality in frontmatter across all plugins and rate them 1-5.
 ---
 
