@@ -1,7 +1,9 @@
 ﻿using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.OutputCaching;
 using Relecloud.Web.CallCenter.Infrastructure;
 using Relecloud.Web.CallCenter.ViewModels;
+using Relecloud.Web.Models.Caching;
 using Relecloud.Web.Models.ConcertContext;
 using Relecloud.Web.Models.Search;
 using Relecloud.Web.Models.Services;
@@ -14,16 +16,25 @@ namespace Relecloud.Web.CallCenter.Controllers
 
         private readonly IConcertContextService concertService;
         private readonly IConcertSearchService concertSearchService;
+        private readonly IGetEndpointCache cache;
+        private readonly IOutputCacheStore outputCacheStore;
         private readonly ILogger<ConcertController> logger;
 
         #endregion
 
         #region Constructors
 
-        public ConcertController(IConcertContextService concertService, IConcertSearchService concertSearchService, ILogger<ConcertController> logger)
+        public ConcertController(
+            IConcertContextService concertService,
+            IConcertSearchService concertSearchService,
+            IGetEndpointCache cache,
+            IOutputCacheStore outputCacheStore,
+            ILogger<ConcertController> logger)
         {
             this.concertService = concertService;
             this.concertSearchService = concertSearchService;
+            this.cache = cache;
+            this.outputCacheStore = outputCacheStore;
             this.logger = logger;
         }
 
@@ -31,11 +42,16 @@ namespace Relecloud.Web.CallCenter.Controllers
 
         #region Index
 
+        [OutputCache(PolicyName = "ConcertList")]
         public async Task<IActionResult> Index()
         {
             try
             {
-                var model = await this.concertService.GetUpcomingConcertsAsync(10);
+                var model = await this.cache.GetOrCreateAsync(
+                    CacheKeys.ConcertList(10),
+                    async ct => await this.concertService.GetUpcomingConcertsAsync(10),
+                    absoluteExpiration: TimeSpan.FromMinutes(10),
+                    tags: new[] { CacheKeys.ConcertsTag });
                 return View(model);
             }
             catch (Exception ex)
@@ -48,6 +64,7 @@ namespace Relecloud.Web.CallCenter.Controllers
         #endregion
 
         #region Create
+        // Skipped: admin form load must always reflect current state.
         [HttpGet]
         [Authorize(Roles.Administrator)]
         public IActionResult Create()
@@ -73,6 +90,8 @@ namespace Relecloud.Web.CallCenter.Controllers
                     var newConcertResult = await this.concertService.CreateConcertAsync(model);
                     if (newConcertResult.Success)
                     {
+                        await this.cache.RemoveByTagAsync(CacheKeys.ConcertsTag);
+                        await this.outputCacheStore.EvictByTagAsync(CacheKeys.ConcertsTag, default);
                         return RedirectToAction("Details", new { id = newConcertResult.NewId });
                     }
 
@@ -95,6 +114,7 @@ namespace Relecloud.Web.CallCenter.Controllers
 
         #region Update
 
+        // Skipped: admin form load must always reflect current state.
         [HttpGet]
         [Authorize(Roles.Administrator)]
         public async Task<IActionResult> Edit(int id)
@@ -128,6 +148,9 @@ namespace Relecloud.Web.CallCenter.Controllers
                     var updateConcertResult = await this.concertService.UpdateConcertAsync(model);
                     if (updateConcertResult.Success)
                     {
+                        await this.cache.RemoveByTagAsync(CacheKeys.ConcertsTag);
+                        await this.cache.RemoveByTagAsync(CacheKeys.ConcertTag(model.Id));
+                        await this.outputCacheStore.EvictByTagAsync(CacheKeys.ConcertsTag, default);
                         return RedirectToAction("Details", new { id = model.Id });
                     }
 
@@ -149,6 +172,7 @@ namespace Relecloud.Web.CallCenter.Controllers
 
         #region Delete
 
+        // Skipped: admin form load must always reflect current state.
         [HttpGet]
         [Authorize(Roles.Administrator)]
         public async Task<IActionResult> Delete(int id)
@@ -176,6 +200,9 @@ namespace Relecloud.Web.CallCenter.Controllers
 
                 if (deleteConcertResult.Success)
                 {
+                    await this.cache.RemoveByTagAsync(CacheKeys.ConcertsTag);
+                    await this.cache.RemoveByTagAsync(CacheKeys.ConcertTag(id));
+                    await this.outputCacheStore.EvictByTagAsync(CacheKeys.ConcertsTag, default);
                     return RedirectToAction("Index");
                 }
 
@@ -194,11 +221,16 @@ namespace Relecloud.Web.CallCenter.Controllers
 
         #region Details
 
+        [OutputCache(PolicyName = "ConcertDetails")]
         public async Task<IActionResult> Details(int id)
         {
             try
             {
-                var model = await this.concertService.GetConcertByIdAsync(id);
+                var model = await this.cache.GetOrCreateAsync<Concert?>(
+                    CacheKeys.Concert(id),
+                    async ct => await this.concertService.GetConcertByIdAsync(id),
+                    absoluteExpiration: TimeSpan.FromMinutes(5),
+                    tags: new[] { CacheKeys.ConcertsTag, CacheKeys.ConcertTag(id) });
                 if (model == null)
                 {
                     return NotFound();
@@ -232,7 +264,12 @@ namespace Relecloud.Web.CallCenter.Controllers
                     return View();
                 }
 
-                var result = await this.concertSearchService.SearchAsync(request);
+                var normalized = $"q={request.Query.Trim().ToLowerInvariant()}|p={request.CurrentPage}|s={SearchRequest.PageSize}";
+                var result = await this.cache.GetOrCreateAsync(
+                    CacheKeys.Search(normalized),
+                    async ct => await this.concertSearchService.SearchAsync(request),
+                    absoluteExpiration: TimeSpan.FromMinutes(2),
+                    tags: new[] { CacheKeys.ConcertsTag });
                 return View(result);
             }
             catch (Exception ex)
@@ -250,7 +287,17 @@ namespace Relecloud.Web.CallCenter.Controllers
         {
             try
             {
-                var suggestions = await this.concertSearchService.SuggestAsync(query);
+                if (string.IsNullOrEmpty(query))
+                {
+                    return Json(await this.concertSearchService.SuggestAsync(query));
+                }
+
+                var normalized = query.Trim().ToLowerInvariant();
+                var suggestions = await this.cache.GetOrCreateAsync(
+                    CacheKeys.Suggest(normalized),
+                    async ct => await this.concertSearchService.SuggestAsync(query),
+                    absoluteExpiration: TimeSpan.FromMinutes(5),
+                    tags: new[] { CacheKeys.ConcertsTag });
                 return Json(suggestions);
             }
             catch (Exception ex)

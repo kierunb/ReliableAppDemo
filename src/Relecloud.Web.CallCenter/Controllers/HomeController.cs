@@ -1,4 +1,5 @@
 ﻿using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.OutputCaching;
 
 namespace Relecloud.Web.CallCenter.Controllers
 {
@@ -11,11 +12,13 @@ namespace Relecloud.Web.CallCenter.Controllers
             _config = config ?? throw new ArgumentNullException(nameof(config));
         }
 
+        [OutputCache(PolicyName = "Home")]
         public IActionResult Index()
         {
             return View();
         }
 
+        // Skipped: error responses must reflect current request state.
         public IActionResult Error(string message)
         {
             ViewBag.Message = message;

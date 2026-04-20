@@ -9,6 +9,8 @@ namespace Relecloud.Web.CallCenter.Controllers;
 [ApiController]
 public class ImageController : ControllerBase
 {
+    // Skipped: binary content.
+
     private ITicketImageService ticketImageService;
     private ILogger<ImageController> logger;
 

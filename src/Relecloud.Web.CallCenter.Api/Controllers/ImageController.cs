@@ -8,6 +8,8 @@ namespace Relecloud.Web.Controllers
 {
     [Route("api/[controller]")]
     [ApiController]
+    // Caching intentionally skipped: image responses are large binary streams
+    // with low repeat-rate per request scope. See research §"GET Endpoint Inventory".
     public class ImageController : ControllerBase
     {
         private ITicketImageService ticketImageService;

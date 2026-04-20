@@ -13,6 +13,8 @@ namespace Relecloud.Web.CallCenter.Controllers
 {
     public class CartController : Controller
     {
+        // Skipped: session/cookie-scoped state.
+
         #region Fields
 
         private readonly ITicketPurchaseService ticketPurchaseService;

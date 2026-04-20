@@ -4,6 +4,7 @@
 using Azure.Core;
 using Azure.Storage.Blobs;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Hybrid;
 using Microsoft.Identity.Web;
 using Microsoft.IdentityModel.Logging;
 using Relecloud.Web.Api.Infrastructure;
@@ -12,6 +13,7 @@ using Relecloud.Web.Api.Services.MockServices;
 using Relecloud.Web.Api.Services.Search;
 using Relecloud.Web.Api.Services.SqlDatabaseConcertRepository;
 using Relecloud.Web.Api.Services.TicketManagementService;
+using Relecloud.Web.Models.Caching;
 using Relecloud.Web.Models.Services;
 using Relecloud.Web.Services.Search;
 using System.Diagnostics;
@@ -54,6 +56,7 @@ namespace Relecloud.Web.Api
             AddPaymentGatewayService(services);
             AddTicketManagementService(services);
             AddTicketImageService(services);
+            AddGetEndpointCache(services);
 
             // The ApplicationInitializer is injected in the Configure method with all its dependencies and will ensure
             // they are all properly initialized upon construction.
@@ -157,6 +160,30 @@ namespace Relecloud.Web.Api
             var storageAccountUri = Configuration["App:StorageAccount:Uri"]
                 ?? throw new InvalidOperationException("Required configuration missing. Could not find App:StorageAccount:Uri setting.");
             services.AddSingleton(sp => new BlobServiceClient(new Uri(storageAccountUri), _credential));
+        }
+
+        private void AddGetEndpointCache(IServiceCollection services)
+        {
+            var cachingEnabled = Configuration.GetValue("App:Cache:Enabled", defaultValue: true);
+            if (cachingEnabled)
+            {
+                services.AddMemoryCache(options => options.SizeLimit = 50_000);
+#pragma warning disable EXTEXP0018
+                services.AddHybridCache(options =>
+                {
+                    options.DefaultEntryOptions = new HybridCacheEntryOptions
+                    {
+                        Expiration = TimeSpan.FromMinutes(10),
+                        LocalCacheExpiration = TimeSpan.FromMinutes(10)
+                    };
+                });
+#pragma warning restore EXTEXP0018
+                services.AddSingleton<IGetEndpointCache, HybridGetEndpointCache>();
+            }
+            else
+            {
+                services.AddSingleton<IGetEndpointCache, NoOpGetEndpointCache>();
+            }
         }
 
         public void Configure(WebApplication app, IWebHostEnvironment env)

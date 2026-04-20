@@ -4,6 +4,7 @@
 using Azure.Core;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.Extensions.Caching.Hybrid;
 using Microsoft.Identity.Web;
 using Microsoft.Identity.Web.TokenCacheProviders.Distributed;
 using Microsoft.Identity.Web.UI;
@@ -17,6 +18,7 @@ using Relecloud.Web.CallCenter.Services;
 using Relecloud.Web.CallCenter.Services.ApiConcertService;
 using Relecloud.Web.CallCenter.Services.MockServices;
 using Relecloud.Web.CallCenter.Services.RelecloudApiServices;
+using Relecloud.Web.Models.Caching;
 using Relecloud.Web.Models.ConcertContext;
 using Relecloud.Web.Models.Services;
 using System.Diagnostics;
@@ -57,6 +59,55 @@ namespace Relecloud.Web
             // Add support for session state.
             // NOTE: If there is a distibuted cache service (e.g. Redis) then this will be used to store session data.
             services.AddSession();
+
+            AddGetEndpointCache(services);
+            AddOutputCacheServices(services);
+        }
+
+        private void AddGetEndpointCache(IServiceCollection services)
+        {
+            var cachingEnabled = Configuration.GetValue("App:Cache:Enabled", defaultValue: true);
+            if (cachingEnabled)
+            {
+                services.AddMemoryCache(options => options.SizeLimit = 50_000);
+#pragma warning disable EXTEXP0018 // HybridCache is marked as experimental in 9.0.x.
+                services.AddHybridCache(options =>
+                {
+                    options.DefaultEntryOptions = new HybridCacheEntryOptions
+                    {
+                        Expiration = TimeSpan.FromMinutes(10),
+                        LocalCacheExpiration = TimeSpan.FromMinutes(10)
+                    };
+                });
+#pragma warning restore EXTEXP0018
+                services.AddSingleton<IGetEndpointCache, HybridGetEndpointCache>();
+            }
+            else
+            {
+                services.AddSingleton<IGetEndpointCache, NoOpGetEndpointCache>();
+            }
+        }
+
+        private void AddOutputCacheServices(IServiceCollection services)
+        {
+            services.AddOutputCache(options =>
+            {
+                options.AddBasePolicy(b => b.NoCache()); // safe default
+                options.AddPolicy("Home", b => b
+                    .Expire(TimeSpan.FromMinutes(10))
+                    .Tag("home"));
+                options.AddPolicy("ConcertList", b => b
+                    .Expire(TimeSpan.FromMinutes(10))
+                    .Tag("concerts"));
+                options.AddPolicy("ConcertDetails", b => b
+                    .Expire(TimeSpan.FromMinutes(5))
+                    .SetVaryByRouteValue("id")
+                    .Tag("concerts"));
+                options.AddPolicy("Search", b => b
+                    .Expire(TimeSpan.FromMinutes(2))
+                    .SetVaryByQuery("Query", "Page", "PageSize")
+                    .Tag("concerts"));
+            });
         }
 
         private void AddAzureCacheForRedis(IServiceCollection services)
@@ -293,6 +344,8 @@ namespace Relecloud.Web
             app.UseAuthorization();
 
             app.UseSession(); // required for carts
+
+            app.UseOutputCache();
 
             app.MapHealthChecks("/healthz");
 

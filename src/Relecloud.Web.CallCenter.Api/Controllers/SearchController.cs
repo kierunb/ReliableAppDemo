@@ -1,4 +1,7 @@
 ﻿using Microsoft.AspNetCore.Mvc;
+using Relecloud.Web.Api.Infrastructure;
+using Relecloud.Web.Api.Services;
+using Relecloud.Web.Models.Caching;
 using Relecloud.Web.Models.ConcertContext;
 using Relecloud.Web.Models.Search;
 using Relecloud.Web.Models.Services;
@@ -12,11 +15,16 @@ namespace Relecloud.Web.Api.Controllers
     {
         private ILogger<SearchController> logger;
         private readonly IConcertSearchService concertSearchService;
+        private readonly IGetEndpointCache cache;
 
-        public SearchController(ILogger<SearchController> logger, IConcertSearchService concertSearchService)
+        public SearchController(
+            ILogger<SearchController> logger,
+            IConcertSearchService concertSearchService,
+            IGetEndpointCache cache)
         {
             this.logger = logger;
             this.concertSearchService = concertSearchService;
+            this.cache = cache;
         }
 
         [HttpPost("Concerts", Name = "SearchConcerts")]
@@ -39,11 +47,23 @@ namespace Relecloud.Web.Api.Controllers
 
         [HttpGet("SuggestConcerts", Name = "SuggestConcerts")]
         [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(ICollection<string>))]
-        public async Task<IActionResult> SuggestConcertsAsync(string query)
+        public async Task<IActionResult> SuggestConcertsAsync(string query, CancellationToken cancellationToken)
         {
             try
             {
-                var suggestions = await this.concertSearchService.SuggestAsync(query);
+                if (string.IsNullOrWhiteSpace(query))
+                {
+                    var empty = await this.concertSearchService.SuggestAsync(query);
+                    return Ok(empty);
+                }
+
+                var normalizedQuery = query.Trim().ToLowerInvariant();
+                var suggestions = await this.cache.GetOrCreateAsync(
+                    CacheKeys.Suggest(normalizedQuery),
+                    async ct => await this.concertSearchService.SuggestAsync(query),
+                    absoluteExpiration: TimeSpan.FromMinutes(5),
+                    tags: new[] { CacheKeys.ConcertsTag },
+                    cancellationToken: cancellationToken);
                 return Ok(suggestions);
             }
             catch (Exception ex)

@@ -1,8 +1,10 @@
 ﻿using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Relecloud.Web.Api.Infrastructure;
 using Relecloud.Web.Api.Services;
 using Relecloud.Web.Api.Services.PaymentGatewayService;
 using Relecloud.Web.Api.Services.TicketManagementService;
+using Relecloud.Web.Models.Caching;
 using Relecloud.Web.Models.ConcertContext;
 using Relecloud.Web.Models.Services;
 using Relecloud.Web.Models.TicketManagement;
@@ -21,24 +23,36 @@ namespace Relecloud.Web.Api.Controllers
         private readonly IConcertRepository concertRepository;
         private readonly IPaymentGatewayService paymentGatewayService;
         private readonly ITicketManagementService ticketService;
+        private readonly IGetEndpointCache cache;
 
-        public TicketController(ILogger<TicketController> logger, IConcertRepository concertRepository, ITicketManagementService ticketService, IPaymentGatewayService paymentGatewayService)
+        public TicketController(
+            ILogger<TicketController> logger,
+            IConcertRepository concertRepository,
+            ITicketManagementService ticketService,
+            IPaymentGatewayService paymentGatewayService,
+            IGetEndpointCache cache)
         {
             this.logger = logger;
             this.concertRepository = concertRepository;
             this.ticketService = ticketService;
             this.paymentGatewayService = paymentGatewayService;
+            this.cache = cache;
         }
 
         [HttpGet("{id}", Name = "GetTicketById")]
         [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(Ticket))]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
         [Authorize]
-        public async Task<IActionResult> GetAsync(int id)
+        public async Task<IActionResult> GetAsync(int id, CancellationToken cancellationToken)
         {
             try
             {
-                var ticket = await this.concertRepository.GetTicketByIdAsync(id);
+                var ticket = await this.cache.GetOrCreateAsync<Ticket?>(
+                    CacheKeys.Ticket(id),
+                    async ct => await this.concertRepository.GetTicketByIdAsync(id),
+                    absoluteExpiration: TimeSpan.FromMinutes(1),
+                    tags: new[] { CacheKeys.TicketTag(id) },
+                    cancellationToken: cancellationToken);
 
                 if (ticket == null)
                 {
@@ -58,11 +72,16 @@ namespace Relecloud.Web.Api.Controllers
         [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(PagedResult<Concert>))]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
         [Authorize]
-        public async Task<IActionResult> GetAllTicketsAsync(string userId, int skip = 0, int take = DefaultNumberOfTickets)
+        public async Task<IActionResult> GetAllTicketsAsync(string userId, int skip = 0, int take = DefaultNumberOfTickets, CancellationToken cancellationToken = default)
         {
             try
             {
-                var tickets = await this.concertRepository.GetAllTicketsAsync(userId, skip, take);
+                var tickets = await this.cache.GetOrCreateAsync<PagedResult<Ticket>>(
+                    CacheKeys.Tickets(userId, skip, take),
+                    async ct => await this.concertRepository.GetAllTicketsAsync(userId, skip, take),
+                    absoluteExpiration: TimeSpan.FromMinutes(2),
+                    tags: new[] { CacheKeys.TicketsTag(userId) },
+                    cancellationToken: cancellationToken);
 
                 return Ok(tickets);
             }
@@ -169,6 +188,9 @@ namespace Relecloud.Web.Api.Controllers
                 };
 
                 await paymentGatewayService.CapturePaymentAsync(captureRequest);
+
+                await this.cache.RemoveByTagAsync(CacheKeys.TicketsTag(purchaseTicketRequest.UserId!));
+                await this.cache.RemoveByTagAsync(CacheKeys.ConcertsTag);
 
                 return Accepted(new PurchaseTicketsResult
                 {
